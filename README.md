@@ -9,8 +9,10 @@
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
+npm run dev
 ```
+
+터미널에 뜨는 주소(기본 http://localhost:5173)를 브라우저에서 열면 됩니다.
 
 | 명령 | 설명 |
 | --- | --- |
