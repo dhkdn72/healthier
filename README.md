@@ -40,6 +40,16 @@ npm run dev
    `.env.local`에 2번의 값을 채우고 `npm run dev`를 다시 실행합니다. (`.env.local`은 Git에 올라가지 않습니다)
 7. 나중에 Vercel 등에 배포하면 *Authentication → 설정 → 승인된 도메인*에 배포 주소를 추가합니다. (`localhost`는 기본 허용)
 
+## 배포 (Vercel)
+
+1. [vercel.com](https://vercel.com) → GitHub로 로그인 → **Add New → Project** → `healthier` 레포 **Import**
+2. Framework Preset은 **Vite** (자동 인식), 빌드 설정은 기본값 그대로
+3. **Environment Variables**에 `.env.local`의 `VITE_` 값 7개를 그대로 추가 → **Deploy**
+4. Firebase 콘솔 → Authentication → 설정 → **승인된 도메인**에 `xxx.vercel.app` 주소 추가
+5. 이후에는 `main` 브랜치에 push할 때마다 자동으로 다시 배포됩니다.
+
+`vercel.json`은 `/post/...` 같은 주소로 바로 들어가거나 새로고침해도 404가 나지 않도록 모든 경로를 `index.html`로 보내는 설정입니다.
+
 ### Firestore 구조
 
 | 컬렉션 | 내용 |
@@ -122,6 +132,7 @@ src/
 └─ pages/                # 피드, 탐색, 기록하기, 내 기록, 프로필, 게시물 상세, 로그인, 온보딩
 firestore.rules          # Firestore 보안 규칙 (콘솔에 붙여넣기 또는 firebase deploy)
 firebase.json            # Firebase CLI · 에뮬레이터 설정
+vercel.json              # Vercel 배포 설정 (SPA 경로)
 .env.example             # Firebase 설정 템플릿
 ```
 
