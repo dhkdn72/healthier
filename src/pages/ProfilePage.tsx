@@ -9,7 +9,8 @@ import PostTile from '../components/post/PostTile'
 import ActivityHeatmap from '../components/stats/ActivityHeatmap'
 import { GOAL_LABEL } from '../data/exercises'
 import { currentStreak, workoutDays } from '../lib/stats'
-import { actions, useCurrentUser, useDB } from '../lib/store'
+import { alertError } from '../lib/errors'
+import { actions, useCurrentUser, useDB, useMode } from '../lib/store'
 import type { Goal, Post, User } from '../types'
 
 type Filter = 'all' | Post['kind']
@@ -39,8 +40,7 @@ function EditProfile({ user, onDone }: { user: User; onDone: () => void }) {
         <button
           disabled={!nickname.trim()}
           onClick={() => {
-            actions.updateProfile({ nickname: nickname.trim(), bio: bio.trim(), goal })
-            onDone()
+            actions.updateProfile({ nickname: nickname.trim(), bio: bio.trim(), goal }).then(onDone, alertError)
           }}
           className="flex-1 rounded-xl bg-ink py-2.5 font-semibold text-paper disabled:opacity-40"
         >
@@ -59,6 +59,7 @@ export default function ProfilePage() {
 
 function ProfileView({ handle }: { handle?: string }) {
   const navigate = useNavigate()
+  const mode = useMode()
   const me = useCurrentUser()!
   const users = useDB((db) => db.users)
   const posts = useDB((db) => db.posts)
@@ -112,20 +113,19 @@ function ProfileView({ handle }: { handle?: string }) {
               </button>
               {menu && (
                 <div className="absolute top-9 right-0 w-48 overflow-hidden rounded-xl border border-line bg-white text-sm shadow-lg">
-                  <button
-                    onClick={() => actions.switchUser(null)}
-                    className="flex w-full items-center gap-2 px-4 py-3 hover:bg-paper"
-                  >
-                    <LogOut size={16} /> 로그아웃 · 계정 전환
+                  <button onClick={actions.signOut} className="flex w-full items-center gap-2 px-4 py-3 hover:bg-paper">
+                    <LogOut size={16} /> {mode === 'local' ? '로그아웃 · 계정 전환' : '로그아웃'}
                   </button>
-                  <button
-                    onClick={() => {
-                      if (window.confirm('모든 데이터를 지우고 예시 데이터로 되돌릴까요?')) actions.reset()
-                    }}
-                    className="flex w-full items-center gap-2 border-t border-line px-4 py-3 text-brand hover:bg-paper"
-                  >
-                    <RotateCcw size={16} /> 데이터 초기화
-                  </button>
+                  {mode === 'local' && (
+                    <button
+                      onClick={() => {
+                        if (window.confirm('모든 데이터를 지우고 예시 데이터로 되돌릴까요?')) actions.reset()
+                      }}
+                      className="flex w-full items-center gap-2 border-t border-line px-4 py-3 text-brand hover:bg-paper"
+                    >
+                      <RotateCcw size={16} /> 데이터 초기화
+                    </button>
+                  )}
                 </div>
               )}
             </div>

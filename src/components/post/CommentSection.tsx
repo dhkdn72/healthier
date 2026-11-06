@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Send, X } from 'lucide-react'
 import { useUsersById } from '../../lib/hooks'
+import { alertError } from '../../lib/errors'
 import { actions, useCurrentUser } from '../../lib/store'
 import { timeAgo } from '../../lib/time'
 import type { Post } from '../../types'
@@ -13,10 +14,19 @@ export default function CommentSection({ post }: { post: Post }) {
   const users = useUsersById()
   const [text, setText] = useState('')
 
-  function submit(e: FormEvent) {
+  const [busy, setBusy] = useState(false)
+
+  async function submit(e: FormEvent) {
     e.preventDefault()
-    actions.addComment(post.id, text)
-    setText('')
+    setBusy(true)
+    try {
+      await actions.addComment(post.id, text)
+      setText('')
+    } catch (err) {
+      alertError(err)
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -41,7 +51,7 @@ export default function CommentSection({ post }: { post: Post }) {
                 </div>
                 <p className="break-words whitespace-pre-wrap">{c.text}</p>
               </div>
-              {c.authorId === me.id && (
+              {(c.authorId === me.id || post.authorId === me.id) && (
                 <button
                   onClick={() => actions.deleteComment(post.id, c.id)}
                   aria-label="댓글 삭제"
@@ -67,7 +77,7 @@ export default function CommentSection({ post }: { post: Post }) {
           placeholder="응원 댓글 달기..."
           className="min-w-0 flex-1 bg-transparent py-1.5 text-sm outline-none"
         />
-        <button disabled={!text.trim()} aria-label="댓글 등록" className="p-1 text-brand disabled:text-line">
+        <button disabled={!text.trim() || busy} aria-label="댓글 등록" className="p-1 text-brand disabled:text-line">
           <Send size={20} />
         </button>
       </form>

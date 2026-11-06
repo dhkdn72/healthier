@@ -8,6 +8,7 @@ import type { Post } from '../../types'
 import Avatar from '../Avatar'
 import KindBadge from './KindBadge'
 import MealSummary from './MealSummary'
+import PostPhoto from './PostPhoto'
 import WorkoutSummary from './WorkoutSummary'
 
 type Props = { post: Post; detail?: boolean }
@@ -59,9 +60,7 @@ export default function PostCard({ post, detail = false }: Props) {
       </header>
 
       <div className="relative select-none" onDoubleClick={likeByDoubleTap}>
-        {post.photo && (
-          <img src={post.photo} alt="" className="aspect-[4/5] w-full object-cover" draggable={false} />
-        )}
+        <PostPhoto post={post} className="aspect-[4/5] w-full" />
         <div className="px-4 pt-3">
           {post.kind === 'workout' ? (
             <WorkoutSummary post={post} defaultExpanded={detail} />

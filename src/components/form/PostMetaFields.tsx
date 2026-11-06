@@ -16,8 +16,8 @@ export default function PostMetaFields({ value, onChange, captionPlaceholder }: 
     setLoading(true)
     try {
       onChange({ ...value, photo: await compressImage(file) })
-    } catch {
-      window.alert('사진을 불러오지 못했어요')
+    } catch (err) {
+      window.alert(err instanceof Error && err.message ? err.message : '사진을 불러오지 못했어요')
     } finally {
       setLoading(false)
     }

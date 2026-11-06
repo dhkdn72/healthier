@@ -1,9 +1,11 @@
+import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Dumbbell, Utensils, X } from 'lucide-react'
 import MealForm from '../components/form/MealForm'
 import WorkoutForm from '../components/form/WorkoutForm'
 import PageHeader from '../components/layout/PageHeader'
-import { actions, StorageFullError } from '../lib/store'
+import { alertError } from '../lib/errors'
+import { actions } from '../lib/store'
 import type { NewPostInput, Post } from '../types'
 
 export default function NewPostPage() {
@@ -11,12 +13,16 @@ export default function NewPostPage() {
   const [params, setParams] = useSearchParams()
   const kind: Post['kind'] = params.get('type') === 'meal' ? 'meal' : 'workout'
 
-  function submit(input: NewPostInput) {
+  const [busy, setBusy] = useState(false)
+
+  async function submit(input: NewPostInput) {
+    setBusy(true)
     try {
-      actions.addPost(input)
+      await actions.addPost(input)
       navigate('/', { replace: true })
     } catch (e) {
-      window.alert(e instanceof StorageFullError ? e.message : '저장하지 못했어요. 다시 시도해 주세요.')
+      alertError(e)
+      setBusy(false)
     }
   }
 
@@ -49,7 +55,11 @@ export default function NewPostPage() {
           {tab('meal', '식단 기록', Utensils, 'bg-meal')}
         </div>
         {/* key로 탭 전환 시 폼 상태 초기화 */}
-        {kind === 'workout' ? <WorkoutForm key="w" onSubmit={submit} /> : <MealForm key="m" onSubmit={submit} />}
+        {kind === 'workout' ? (
+          <WorkoutForm key="w" onSubmit={submit} busy={busy} />
+        ) : (
+          <MealForm key="m" onSubmit={submit} busy={busy} />
+        )}
       </div>
     </>
   )

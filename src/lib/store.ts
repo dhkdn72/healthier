@@ -1,48 +1,42 @@
 import { useRef, useSyncExternalStore } from 'react'
-import { createSeed } from '../data/seed'
-import type { DB, Goal, NewPostInput, Post, User } from '../types'
+import type { AppState, Comment, Goal, NewPostInput, Post, User } from '../types'
+import type { Backend } from './backend/types'
+import { localBackend } from './backend/local'
+import { alertError } from './errors'
+import { firebaseEnabled } from './firebaseConfig'
 import { uid } from './id'
 
 /**
- * localStorage 기반 간이 DB.
- * 화면 코드는 아래 actions / useDB 만 사용하므로, 나중에 Firebase로 바꿀 때 이 파일만 교체하면 된다.
+ * 앱 전역 상태 + 액션.
+ * 화면 코드는 useDB / useCurrentUser / useSession / actions 만 사용한다.
+ * 실제 저장은 backend(local 또는 firebase)가 담당한다.
  */
 
-const STORAGE_KEY = 'healthier:db:v1'
-
-export class StorageFullError extends Error {
-  constructor() {
-    super('브라우저 저장 공간이 가득 찼어요. 사진 크기를 줄이거나 오래된 게시물을 지워주세요.')
-  }
+let state: AppState = {
+  mode: firebaseEnabled ? 'firebase' : 'local',
+  users: [],
+  posts: [],
+  currentUserId: null,
+  session: { status: 'loading' },
 }
-
-function load(): DB {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) {
-      const parsed = JSON.parse(raw) as DB
-      if (parsed?.version === 1) return parsed
-    }
-  } catch {
-    // 손상된 데이터면 새로 시드
-  }
-  return createSeed()
-}
-
-let state: DB = load()
 const listeners = new Set<() => void>()
 
-/** 저장에 성공했을 때만 상태를 바꾼다 (용량 초과 시 롤백 효과). */
-function commit(next: DB) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-  } catch (e) {
-    if (e instanceof DOMException && e.name === 'QuotaExceededError') throw new StorageFullError()
-    throw e
-  }
-  state = next
+function setState(patch: Partial<AppState>) {
+  state = { ...state, ...patch }
   listeners.forEach((l) => l())
 }
+
+// Firebase SDK는 설정이 있을 때만 동적으로 불러온다 (로컬 모드 번들을 가볍게)
+const backendReady: Promise<Backend> = firebaseEnabled
+  ? import('./backend/firebase').then((m) => m.firebaseBackend)
+  : Promise.resolve(localBackend)
+
+backendReady
+  .then((b) => b.start(setState))
+  .catch((err) => {
+    console.error(err)
+    setState({ session: { status: 'signedOut' } })
+  })
 
 function subscribe(listener: () => void) {
   listeners.add(listener)
@@ -56,23 +50,26 @@ export function getState() {
 /**
  * 상태 일부를 구독하는 훅.
  * selector가 filter/map처럼 매번 새 배열을 만들어도 무한 렌더가 나지 않도록
- * (DB 스냅샷, selector) 쌍이 같으면 이전 결과를 재사용한다.
+ * (상태 스냅샷, selector) 쌍이 같으면 이전 결과를 재사용한다.
  */
-export function useDB<T>(selector: (db: DB) => T): T {
-  const cache = useRef<{ db: DB; selector: (db: DB) => T; value: T } | null>(null)
+export function useDB<T>(selector: (s: AppState) => T): T {
+  const cache = useRef<{ s: AppState; selector: (s: AppState) => T; value: T } | null>(null)
   const getSnapshot = () => {
     const c = cache.current
-    if (c && c.db === state && c.selector === selector) return c.value
+    if (c && c.s === state && c.selector === selector) return c.value
     const value = selector(state)
-    cache.current = { db: state, selector, value }
+    cache.current = { s: state, selector, value }
     return value
   }
   return useSyncExternalStore(subscribe, getSnapshot)
 }
 
 export function useCurrentUser(): User | null {
-  return useDB((db) => db.users.find((u) => u.id === db.currentUserId) ?? null)
+  return useDB((s) => s.users.find((u) => u.id === s.currentUserId) ?? null)
 }
+
+export const useSession = () => useDB((s) => s.session)
+export const useMode = () => useDB((s) => s.mode)
 
 function requireMe(): User {
   const me = state.users.find((u) => u.id === state.currentUserId)
@@ -80,99 +77,107 @@ function requireMe(): User {
   return me
 }
 
-function updatePost(postId: string, fn: (p: Post) => Post) {
-  commit({ ...state, posts: state.posts.map((p) => (p.id === postId ? fn(p) : p)) })
+function findPost(postId: string): Post {
+  const post = state.posts.find((p) => p.id === postId)
+  if (!post) throw new Error('게시물을 찾을 수 없어요')
+  return post
 }
 
 const AVATAR_COLORS = ['#ff4d17', '#1f9d55', '#2563eb', '#9333ea', '#d97706', '#db2777', '#0891b2']
 
 export const HANDLE_PATTERN = /^[a-z0-9._]{3,20}$/
 
+/** 버튼 클릭처럼 결과를 기다리지 않는 동작: 실패하면 알림만 띄운다 */
+const fireAndForget = (fn: (b: Backend) => Promise<void>) => {
+  backendReady.then(fn).catch(alertError)
+}
+
 export const actions = {
-  signUp(input: { nickname: string; handle: string; bio: string; goal: Goal }) {
+  /* ---------- 계정 ---------- */
+  async signInWithGoogle() {
+    await (await backendReady).signInWithGoogle()
+  },
+
+  signOut() {
+    fireAndForget((b) => b.signOut())
+  },
+
+  async createProfile(input: { nickname: string; handle: string; bio: string; goal: Goal }) {
     const handle = input.handle.trim().toLowerCase()
+    const nickname = input.nickname.trim()
+    if (!nickname) throw new Error('닉네임을 입력해주세요')
     if (!HANDLE_PATTERN.test(handle)) throw new Error('아이디는 영문 소문자·숫자·._ 3~20자로 입력해주세요')
-    if (state.users.some((u) => u.handle === handle)) throw new Error('이미 사용 중인 아이디예요')
-    const user: User = {
-      id: uid('u_'),
-      nickname: input.nickname.trim(),
+    await (await backendReady).createProfile({
+      nickname,
       handle,
       bio: input.bio.trim(),
       goal: input.goal,
       avatarColor: AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)],
-      // 처음엔 피드가 비지 않도록 기존 유저를 팔로우한 상태로 시작
-      following: state.users.map((u) => u.id),
-      createdAt: Date.now(),
-    }
-    commit({ ...state, users: [...state.users, user], currentUserId: user.id })
-    return user
+    })
   },
 
-  switchUser(userId: string | null) {
-    commit({ ...state, currentUserId: userId })
+  /** 로컬 모드 전용: 예시 계정으로 둘러보기 */
+  switchUser(userId: string) {
+    fireAndForget(async (b) => b.switchUser?.(userId))
   },
 
-  updateProfile(patch: Partial<Pick<User, 'nickname' | 'bio' | 'goal'>>) {
-    const me = requireMe()
-    commit({ ...state, users: state.users.map((u) => (u.id === me.id ? { ...u, ...patch } : u)) })
+  async updateProfile(patch: Partial<Pick<User, 'nickname' | 'bio' | 'goal'>>) {
+    await (await backendReady).updateProfile(requireMe(), patch)
   },
 
   toggleFollow(targetId: string) {
-    const me = requireMe()
-    if (me.id === targetId) return
-    const following = me.following.includes(targetId)
-      ? me.following.filter((id) => id !== targetId)
-      : [...me.following, targetId]
-    commit({ ...state, users: state.users.map((u) => (u.id === me.id ? { ...u, following } : u)) })
+    fireAndForget(async (b) => {
+      const me = requireMe()
+      if (me.id === targetId) return
+      await b.setFollow(me, targetId, !me.following.includes(targetId))
+    })
   },
 
-  addPost(input: NewPostInput): Post {
-    const me = requireMe()
-    const post = {
-      ...input,
-      id: uid('p_'),
-      authorId: me.id,
-      createdAt: Date.now(),
-      likes: [],
-      comments: [],
-    } as Post
-    commit({ ...state, posts: [post, ...state.posts] })
-    return post
+  /* ---------- 게시물 ---------- */
+  async addPost(input: NewPostInput) {
+    await (await backendReady).addPost(requireMe(), input)
   },
 
   deletePost(postId: string) {
-    const me = requireMe()
-    commit({ ...state, posts: state.posts.filter((p) => !(p.id === postId && p.authorId === me.id)) })
+    fireAndForget(async (b) => {
+      const post = findPost(postId)
+      if (post.authorId !== requireMe().id) return
+      await b.deletePost(post)
+    })
   },
 
   toggleLike(postId: string) {
-    const me = requireMe()
-    updatePost(postId, (p) => ({
-      ...p,
-      likes: p.likes.includes(me.id) ? p.likes.filter((id) => id !== me.id) : [...p.likes, me.id],
-    }))
+    fireAndForget(async (b) => {
+      const me = requireMe()
+      const post = findPost(postId)
+      await b.setLike(me, post, !post.likes.includes(me.id))
+    })
   },
 
-  addComment(postId: string, text: string) {
-    const me = requireMe()
+  async addComment(postId: string, text: string) {
     const body = text.trim()
     if (!body) return
-    updatePost(postId, (p) => ({
-      ...p,
-      comments: [...p.comments, { id: uid('c_'), authorId: me.id, text: body, createdAt: Date.now() }],
-    }))
+    const me = requireMe()
+    const comment: Comment = { id: uid('c_'), authorId: me.id, text: body, createdAt: Date.now() }
+    await (await backendReady).addComment(findPost(postId), comment)
   },
 
   deleteComment(postId: string, commentId: string) {
-    const me = requireMe()
-    updatePost(postId, (p) => ({
-      ...p,
-      comments: p.comments.filter((c) => !(c.id === commentId && c.authorId === me.id)),
-    }))
+    fireAndForget(async (b) => {
+      const post = findPost(postId)
+      const comment = post.comments.find((c) => c.id === commentId)
+      const me = requireMe()
+      if (!comment || (comment.authorId !== me.id && post.authorId !== me.id)) return
+      await b.deleteComment(post, comment)
+    })
   },
 
-  /** 개발용: 예시 데이터로 초기화 (로그아웃 상태가 됨) */
+  async loadPhoto(ref: string) {
+    return (await backendReady).loadPhoto(ref)
+  },
+
+  /** 로컬 모드 전용: 예시 데이터로 초기화 */
   reset() {
-    commit(createSeed())
+    fireAndForget(async (b) => b.reset?.())
   },
 }

@@ -46,7 +46,9 @@ function toFoodItem(d: DraftFood): FoodItem {
 
 const emptyCustom = { name: '', amount: '', kcal: '', carbs: '', protein: '', fat: '' }
 
-export default function MealForm({ onSubmit }: { onSubmit: (input: NewPostInput) => void }) {
+type Props = { onSubmit: (input: NewPostInput) => void; busy?: boolean }
+
+export default function MealForm({ onSubmit, busy = false }: Props) {
   const [mealType, setMealType] = useState<MealType>(guessMealType)
   const [foods, setFoods] = useState<DraftFood[]>([])
   const [custom, setCustom] = useState(emptyCustom)
@@ -230,8 +232,8 @@ export default function MealForm({ onSubmit }: { onSubmit: (input: NewPostInput)
       <PostMetaFields value={meta} onChange={setMeta} captionPlaceholder="오늘 식단 한 줄 평" />
 
       {error && <p className="text-sm font-semibold text-brand">{error}</p>}
-      <button type="button" onClick={submit} className="w-full rounded-xl bg-meal py-3.5 font-bold text-white">
-        식단 올리기
+      <button type="button" onClick={submit} disabled={busy} className="w-full rounded-xl bg-meal py-3.5 font-bold text-white disabled:opacity-50">
+        {busy ? '올리는 중…' : '식단 올리기'}
       </button>
     </div>
   )

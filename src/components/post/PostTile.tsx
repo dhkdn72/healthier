@@ -3,6 +3,7 @@ import { Dumbbell, Utensils } from 'lucide-react'
 import { BODY_PART_LABEL, MEAL_TYPE_LABEL } from '../../data/exercises'
 import { formatNumber, mealTotals, workoutVolume } from '../../lib/calc'
 import type { Post } from '../../types'
+import PostPhoto from './PostPhoto'
 
 const dateLabel = (ts: number) => {
   const d = new Date(ts)
@@ -26,7 +27,7 @@ export default function PostTile({ post }: { post: Post }) {
       to={`/post/${post.id}`}
       className={`relative block aspect-square overflow-hidden ${isWorkout ? 'bg-ink text-paper' : 'bg-meal text-white'}`}
     >
-      {post.photo && <img src={post.photo} alt="" className="absolute inset-0 size-full object-cover opacity-60" />}
+      <PostPhoto post={post} className="absolute inset-0 size-full opacity-60" />
       <div className="relative flex h-full flex-col justify-between p-2.5">
         <div className="flex items-center justify-between text-[11px] opacity-80">
           {isWorkout ? <Dumbbell size={13} /> : <Utensils size={13} />}

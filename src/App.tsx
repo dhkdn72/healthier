@@ -1,8 +1,10 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import AppLayout from './components/layout/AppLayout'
-import { useCurrentUser } from './lib/store'
+import Splash from './components/Splash'
+import { useCurrentUser, useMode, useSession } from './lib/store'
 import ExplorePage from './pages/ExplorePage'
 import FeedPage from './pages/FeedPage'
+import LoginPage from './pages/LoginPage'
 import NewPostPage from './pages/NewPostPage'
 import OnboardingPage from './pages/OnboardingPage'
 import PostDetailPage from './pages/PostDetailPage'
@@ -10,8 +12,15 @@ import ProfilePage from './pages/ProfilePage'
 import StatsPage from './pages/StatsPage'
 
 export default function App() {
+  const session = useSession()
+  const mode = useMode()
   const me = useCurrentUser()
-  if (!me) return <OnboardingPage />
+
+  if (session.status === 'loading') return <Splash />
+  // Firebase: 구글 로그인 → 프로필 만들기 / 로컬: 바로 프로필 만들기(또는 예시 계정)
+  if (session.status === 'signedOut') return mode === 'firebase' ? <LoginPage /> : <OnboardingPage />
+  if (session.status === 'needsProfile') return <OnboardingPage suggestedName={session.suggestedName} />
+  if (!me) return <Splash />
 
   return (
     <Routes>

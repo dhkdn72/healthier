@@ -3,44 +3,60 @@ import type { FormEvent } from 'react'
 import Avatar from '../components/Avatar'
 import Logo from '../components/Logo'
 import { GOAL_LABEL } from '../data/exercises'
-import { actions, HANDLE_PATTERN, useDB } from '../lib/store'
+import { errorMessage } from '../lib/errors'
+import { actions, HANDLE_PATTERN, useDB, useMode } from '../lib/store'
 import type { Goal } from '../types'
 
 const GOALS = Object.entries(GOAL_LABEL) as [Goal, string][]
 
 /**
- * 로그인 대신 쓰는 간단한 가입 화면.
- * Firebase Auth를 붙이면 이 화면에서 구글 로그인 → 프로필 입력 순서로 바꾸면 된다.
+ * 프로필 만들기 화면.
+ * - Firebase 모드: 구글 로그인 직후, 닉네임·아이디를 정한다
+ * - 로컬 모드: 바로 가입하거나 예시 계정으로 둘러보기
  */
-export default function OnboardingPage() {
+export default function OnboardingPage({ suggestedName = '' }: { suggestedName?: string }) {
   const users = useDB((db) => db.users)
-  const [nickname, setNickname] = useState('')
+  const mode = useMode()
+  const [nickname, setNickname] = useState(suggestedName.slice(0, 12))
   const [handle, setHandle] = useState('')
   const [bio, setBio] = useState('')
   const [goal, setGoal] = useState<Goal>('bulk')
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
   const handleOk = HANDLE_PATTERN.test(handle)
-  const canSubmit = nickname.trim().length > 0 && handleOk
+  const canSubmit = nickname.trim().length > 0 && handleOk && !busy
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault()
+    setBusy(true)
+    setError('')
     try {
-      actions.signUp({ nickname, handle, bio, goal })
+      await actions.createProfile({ nickname, handle, bio, goal })
     } catch (err) {
-      setError((err as Error).message)
+      setError(errorMessage(err))
+      setBusy(false)
     }
   }
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-[480px] flex-col px-6 py-10">
       <Logo />
-      <h1 className="mt-8 text-[28px] leading-tight font-extrabold tracking-tight">
-        오늘 뭐 먹고,
-        <br />
-        어떤 운동 했나요?
-      </h1>
-      <p className="mt-2 text-muted">식단과 운동 기록(부위·머신·세트)을 함께 나누는 운동인 SNS</p>
+      {mode === 'firebase' ? (
+        <>
+          <h1 className="mt-8 text-[28px] leading-tight font-extrabold tracking-tight">프로필을 만들어 주세요</h1>
+          <p className="mt-2 text-muted">다른 사람들에게 보일 닉네임과 아이디예요. 아이디는 나중에 바꿀 수 없어요.</p>
+        </>
+      ) : (
+        <>
+          <h1 className="mt-8 text-[28px] leading-tight font-extrabold tracking-tight">
+            오늘 뭐 먹고,
+            <br />
+            어떤 운동 했나요?
+          </h1>
+          <p className="mt-2 text-muted">식단과 운동 기록(부위·머신·세트)을 함께 나누는 운동인 SNS</p>
+        </>
+      )}
 
       <form onSubmit={submit} className="mt-8 space-y-4">
         <label className="block">
@@ -103,10 +119,16 @@ export default function OnboardingPage() {
           disabled={!canSubmit}
           className="w-full rounded-xl bg-brand py-3.5 font-bold text-white transition-opacity disabled:opacity-40"
         >
-          시작하기
+          {busy ? '만드는 중…' : '시작하기'}
         </button>
+        {mode === 'firebase' && (
+          <button type="button" onClick={actions.signOut} className="w-full text-center text-sm text-muted underline">
+            다른 구글 계정으로 로그인
+          </button>
+        )}
       </form>
 
+      {mode === 'local' && (
       <div className="mt-10">
         <p className="text-xs font-semibold text-muted">또는 예시 계정으로 둘러보기</p>
         <div className="mt-2 flex flex-wrap gap-2">
@@ -121,6 +143,7 @@ export default function OnboardingPage() {
           ))}
         </div>
       </div>
+      )}
     </div>
   )
 }

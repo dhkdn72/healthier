@@ -72,7 +72,8 @@ type PostBase = {
   authorId: string
   createdAt: number
   caption: string
-  photo?: string // data URL (로컬 저장). Firebase 전환 시 Storage URL로 교체
+  photo?: string // 로컬 모드: 사진 data URL을 게시물에 바로 저장
+  photoRef?: string // Firebase 모드: postPhotos/{photoRef} 문서에 사진을 따로 저장
   tags: string[] // 해시태그 (# 제외)
   likes: string[] // 좋아요 누른 userId
   comments: Comment[]
@@ -98,9 +99,28 @@ export type NewPostInput =
   | Omit<MealPost, 'id' | 'authorId' | 'createdAt' | 'likes' | 'comments'>
   | Omit<WorkoutPost, 'id' | 'authorId' | 'createdAt' | 'likes' | 'comments'>
 
+/** 로컬 모드에서 localStorage에 저장하는 전체 데이터 */
 export type DB = {
   version: 1
   users: User[]
   posts: Post[]
   currentUserId: string | null
+}
+
+export type ProfileInput = Pick<User, 'nickname' | 'handle' | 'bio' | 'goal'>
+
+/** 로그인 상태 */
+export type Session =
+  | { status: 'loading' }
+  | { status: 'signedOut' }
+  | { status: 'needsProfile'; suggestedName: string } // 구글 로그인은 했지만 프로필(닉네임·아이디)이 없음
+  | { status: 'ready' }
+
+/** 화면이 구독하는 메모리 상태 */
+export type AppState = {
+  mode: 'local' | 'firebase'
+  users: User[]
+  posts: Post[]
+  currentUserId: string | null
+  session: Session
 }

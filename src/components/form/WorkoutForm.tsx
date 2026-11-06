@@ -49,7 +49,9 @@ function draftVolume(list: DraftExercise[]) {
   return list.reduce((acc, d) => acc + d.sets.reduce((a, s) => a + toNum(s.weight) * toNum(s.reps), 0), 0)
 }
 
-export default function WorkoutForm({ onSubmit }: { onSubmit: (input: NewPostInput) => void }) {
+type Props = { onSubmit: (input: NewPostInput) => void; busy?: boolean }
+
+export default function WorkoutForm({ onSubmit, busy = false }: Props) {
   const me = useCurrentUser()!
   const [exercises, setExercises] = useState<DraftExercise[]>([])
   const [picking, setPicking] = useState(false)
@@ -305,8 +307,8 @@ export default function WorkoutForm({ onSubmit }: { onSubmit: (input: NewPostInp
       <PostMetaFields value={meta} onChange={setMeta} captionPlaceholder="오늘 운동 어땠나요? 새로 찍은 PR이 있다면 자랑해 주세요" />
 
       {error && <p className="text-sm font-semibold text-brand">{error}</p>}
-      <button type="button" onClick={submit} className="w-full rounded-xl bg-brand py-3.5 font-bold text-white">
-        오운완 올리기
+      <button type="button" onClick={submit} disabled={busy} className="w-full rounded-xl bg-brand py-3.5 font-bold text-white disabled:opacity-50">
+        {busy ? '올리는 중…' : '오운완 올리기'}
       </button>
 
       {picking && <ExercisePicker onPick={addExercise} onClose={() => setPicking(false)} />}
