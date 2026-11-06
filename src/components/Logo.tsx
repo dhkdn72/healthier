@@ -7,7 +7,7 @@ export default function Logo() {
         <rect x="22" y="11" width="4" height="10" rx="1.5" fill="#ff4d17" />
         <rect x="10" y="14.5" width="12" height="3" rx="1.5" fill="#f6f5f1" />
       </svg>
-      FitGram
+      Healthier
     </span>
   )
 }

@@ -8,7 +8,7 @@ import { uid } from './id'
  * 화면 코드는 아래 actions / useDB 만 사용하므로, 나중에 Firebase로 바꿀 때 이 파일만 교체하면 된다.
  */
 
-const STORAGE_KEY = 'fitgram:db:v1'
+const STORAGE_KEY = 'healthier:db:v1'
 
 export class StorageFullError extends Error {
   constructor() {
