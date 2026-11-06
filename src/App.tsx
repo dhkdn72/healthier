@@ -1,11 +1,16 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import AppLayout from './components/layout/AppLayout'
-import FeedPage from './pages/FeedPage'
+import { useCurrentUser } from './lib/store'
 import ExplorePage from './pages/ExplorePage'
+import FeedPage from './pages/FeedPage'
 import NewPostPage from './pages/NewPostPage'
+import OnboardingPage from './pages/OnboardingPage'
 import ProfilePage from './pages/ProfilePage'
 
 export default function App() {
+  const me = useCurrentUser()
+  if (!me) return <OnboardingPage />
+
   return (
     <Routes>
       <Route element={<AppLayout />}>
