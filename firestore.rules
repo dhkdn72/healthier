@@ -85,15 +85,15 @@ service cloud.firestore {
           && before.difference(after).hasOnly([request.auth.uid]);
       }
 
-      // 댓글 추가: 맨 뒤에 내 댓글 1개만 붙음
-      // (길이 확인이 통과한 뒤에만 새 원소를 읽도록 && 순서를 유지할 것)
+      // 댓글 추가: 기존 댓글은 그대로 두고, 맨 뒤에 내 댓글 1개만 붙음 (arrayUnion은 끝에 추가)
+      // (길이 확인이 통과한 뒤에만 마지막 원소를 읽도록 && 순서를 유지할 것)
       function commentAdded() {
         let before = resource.data.comments;
         let after = request.resource.data.comments;
         return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['comments'])
           && after.size() == before.size() + 1
-          && after[0:before.size()] == before
-          && validNewComment(after[before.size()]);
+          && after.hasAll(before)
+          && validNewComment(after[after.size() - 1]);
       }
 
       function validNewComment(c) {
@@ -109,6 +109,7 @@ service cloud.firestore {
         let removed = before.removeAll(after);
         return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['comments'])
           && after.size() == before.size() - 1
+          && before.hasAll(after)
           && removed.size() == 1
           && (removed[0].authorId == request.auth.uid || resource.data.authorId == request.auth.uid);
       }
