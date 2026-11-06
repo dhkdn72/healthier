@@ -19,6 +19,7 @@ import {
   writeBatch,
 } from 'firebase/firestore'
 import type { Post, User } from '../../types'
+import { errorMessage } from '../errors'
 import { firebaseConfig, useEmulators } from '../firebaseConfig'
 import type { Backend } from './types'
 
@@ -90,7 +91,18 @@ export const firebaseBackend: Backend = {
                 : { status: 'needsProfile', suggestedName: user.displayName ?? '' },
             })
           },
-          onError,
+          (err) => {
+            onError(err)
+            const denied = (err as { code?: string }).code === 'permission-denied'
+            emit({
+              session: {
+                status: 'error',
+                message: denied
+                  ? 'Firestore 권한이 없어요. Firebase 콘솔에서 보안 규칙(firestore.rules)을 게시했는지 확인해 주세요.'
+                  : errorMessage(err),
+              },
+            })
+          },
         ),
       )
 

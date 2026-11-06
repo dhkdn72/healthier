@@ -115,6 +115,7 @@ export type Session =
   | { status: 'signedOut' }
   | { status: 'needsProfile'; suggestedName: string } // 구글 로그인은 했지만 프로필(닉네임·아이디)이 없음
   | { status: 'ready' }
+  | { status: 'error'; message: string } // 데이터를 불러오지 못함 (보안 규칙 미게시 등)
 
 /** 화면이 구독하는 메모리 상태 */
 export type AppState = {

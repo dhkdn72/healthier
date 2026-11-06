@@ -1,6 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import AppLayout from './components/layout/AppLayout'
-import Splash from './components/Splash'
+import Splash, { ErrorScreen } from './components/Splash'
 import { useCurrentUser, useMode, useSession } from './lib/store'
 import ExplorePage from './pages/ExplorePage'
 import FeedPage from './pages/FeedPage'
@@ -17,6 +17,7 @@ export default function App() {
   const me = useCurrentUser()
 
   if (session.status === 'loading') return <Splash />
+  if (session.status === 'error') return <ErrorScreen message={session.message} />
   // Firebase: 구글 로그인 → 프로필 만들기 / 로컬: 바로 프로필 만들기(또는 예시 계정)
   if (session.status === 'signedOut') return mode === 'firebase' ? <LoginPage /> : <OnboardingPage />
   if (session.status === 'needsProfile') return <OnboardingPage suggestedName={session.suggestedName} />
