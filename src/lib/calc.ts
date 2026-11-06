@@ -2,6 +2,8 @@ import type { ExerciseEntry, FoodItem } from '../types'
 
 export type Macros = { kcal: number; carbs: number; protein: number; fat: number }
 
+export const MACRO_COLORS = { carbs: '#f4b23e', protein: '#e8542f', fat: '#4f7cf0' }
+
 const round1 = (v: number) => Math.round(v * 10) / 10
 
 export function mealTotals(foods: FoodItem[]): Macros {

@@ -5,6 +5,7 @@ import ExplorePage from './pages/ExplorePage'
 import FeedPage from './pages/FeedPage'
 import NewPostPage from './pages/NewPostPage'
 import OnboardingPage from './pages/OnboardingPage'
+import PostDetailPage from './pages/PostDetailPage'
 import ProfilePage from './pages/ProfilePage'
 
 export default function App() {
@@ -18,6 +19,7 @@ export default function App() {
         <Route path="explore" element={<ExplorePage />} />
         <Route path="new" element={<NewPostPage />} />
         <Route path="me" element={<ProfilePage />} />
+        <Route path="post/:postId" element={<PostDetailPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
