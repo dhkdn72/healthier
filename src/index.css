@@ -1,0 +1,33 @@
+@import "tailwindcss";
+
+/* 디자인 토큰 — 추후 Figma 변수와 이름을 맞춰 쓰면 편합니다. */
+@theme {
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui,
+    "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+
+  --color-paper: #f6f5f1;   /* 앱 배경 */
+  --color-ink: #151515;     /* 기본 텍스트 */
+  --color-muted: #75736c;   /* 보조 텍스트 */
+  --color-line: #e7e4dc;    /* 구분선 */
+
+  --color-brand: #ff4d17;       /* 브랜드 · 운동 */
+  --color-brand-soft: #ffece4;
+  --color-meal: #1f9d55;        /* 식단 */
+  --color-meal-soft: #e2f4e9;
+}
+
+html,
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  min-height: 100dvh;
+}
+
+/* 숫자는 고정폭으로 — 세트·무게·칼로리 정렬용 */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
