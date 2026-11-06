@@ -7,6 +7,7 @@ import NewPostPage from './pages/NewPostPage'
 import OnboardingPage from './pages/OnboardingPage'
 import PostDetailPage from './pages/PostDetailPage'
 import ProfilePage from './pages/ProfilePage'
+import StatsPage from './pages/StatsPage'
 
 export default function App() {
   const me = useCurrentUser()
@@ -18,7 +19,9 @@ export default function App() {
         <Route index element={<FeedPage />} />
         <Route path="explore" element={<ExplorePage />} />
         <Route path="new" element={<NewPostPage />} />
+        <Route path="stats" element={<StatsPage />} />
         <Route path="me" element={<ProfilePage />} />
+        <Route path="u/:handle" element={<ProfilePage />} />
         <Route path="post/:postId" element={<PostDetailPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

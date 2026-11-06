@@ -1,12 +1,15 @@
 import { NavLink } from 'react-router-dom'
-import { Compass, House, Plus, User } from 'lucide-react'
+import { ChartColumn, Compass, House, Plus, User } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 type Tab = { to: string; label: string; icon: LucideIcon; end?: boolean }
 
-const TABS: Tab[] = [
+const LEFT: Tab[] = [
   { to: '/', label: '홈', icon: House, end: true },
   { to: '/explore', label: '탐색', icon: Compass },
+]
+const RIGHT: Tab[] = [
+  { to: '/stats', label: '기록', icon: ChartColumn },
   { to: '/me', label: '프로필', icon: User },
 ]
 
@@ -32,15 +35,15 @@ function TabLink({ to, label, icon: Icon, end }: Tab) {
 }
 
 export default function BottomNav() {
-  const [home, explore, me] = TABS
   return (
     <nav
       aria-label="하단 메뉴"
       className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-[480px] border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:border-x"
     >
       <div className="flex items-center">
-        <TabLink {...home} />
-        <TabLink {...explore} />
+        {LEFT.map((t) => (
+          <TabLink key={t.to} {...t} />
+        ))}
         <div className="flex flex-1 justify-center">
           <NavLink
             to="/new"
@@ -50,7 +53,9 @@ export default function BottomNav() {
             <Plus size={24} strokeWidth={2.4} />
           </NavLink>
         </div>
-        <TabLink {...me} />
+        {RIGHT.map((t) => (
+          <TabLink key={t.to} {...t} />
+        ))}
       </div>
     </nav>
   )
