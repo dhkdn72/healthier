@@ -1,0 +1,131 @@
+rules_version = '2';
+
+// Healthier Firestore 보안 규칙
+// 원칙: 로그인한 사람만 읽기 / 자기 데이터만 쓰기 / 남의 게시물은 "내 좋아요·내 댓글"만 바꿀 수 있음
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isStr(v, minLen, maxLen) {
+      return v is string && v.size() >= minLen && v.size() <= maxLen;
+    }
+
+    function validGoal(v) {
+      return v in ['bulk', 'cut', 'maintain', 'health'];
+    }
+
+    // ---------- @아이디 선점: handles/{handle} = { uid } ----------
+    match /handles/{handle} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && handle.matches('^[a-z0-9._]{3,20}$')
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // ---------- 프로필 ----------
+    match /users/{uid} {
+      allow read: if signedIn();
+
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['nickname', 'handle', 'bio', 'goal', 'avatarColor', 'following', 'createdAt'])
+        && isStr(request.resource.data.nickname, 1, 12)
+        && isStr(request.resource.data.bio, 0, 40)
+        && validGoal(request.resource.data.goal)
+        && request.resource.data.following is list
+        && request.resource.data.following.size() == 0
+        // 같은 트랜잭션에서 이 아이디를 내가 선점했는지 확인
+        && getAfter(/databases/$(database)/documents/handles/$(request.resource.data.handle)).data.uid == request.auth.uid;
+
+      // 아이디(handle)와 가입일은 바꿀 수 없음
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nickname', 'bio', 'goal', 'following'])
+        && isStr(request.resource.data.nickname, 1, 12)
+        && isStr(request.resource.data.bio, 0, 40)
+        && validGoal(request.resource.data.goal)
+        && request.resource.data.following is list
+        && request.resource.data.following.size() <= 5000;
+
+      allow delete: if false;
+    }
+
+    // ---------- 게시물 ----------
+    match /posts/{postId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.keys().hasAll(['kind', 'authorId', 'createdAt', 'caption', 'tags', 'likes', 'comments'])
+        && request.resource.data.keys().hasOnly([
+          'kind', 'authorId', 'createdAt', 'caption', 'tags', 'likes', 'comments', 'photoRef',
+          'mealType', 'foods',
+          'bodyParts', 'exercises', 'durationMin', 'condition'
+        ])
+        && request.resource.data.kind in ['meal', 'workout']
+        && request.resource.data.createdAt is number
+        && isStr(request.resource.data.caption, 0, 500)
+        && request.resource.data.tags is list && request.resource.data.tags.size() <= 10
+        && request.resource.data.likes.size() == 0
+        && request.resource.data.comments.size() == 0;
+
+      allow update: if signedIn() && (likeChanged() || commentAdded() || commentRemoved());
+
+      allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
+
+      // 좋아요: likes 배열에서 "나"만 추가/제거
+      function likeChanged() {
+        let before = resource.data.likes.toSet();
+        let after = request.resource.data.likes.toSet();
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
+          && after.difference(before).hasOnly([request.auth.uid])
+          && before.difference(after).hasOnly([request.auth.uid]);
+      }
+
+      // 댓글 추가: 맨 뒤에 내 댓글 1개만 붙음
+      // (길이 확인이 통과한 뒤에만 새 원소를 읽도록 && 순서를 유지할 것)
+      function commentAdded() {
+        let before = resource.data.comments;
+        let after = request.resource.data.comments;
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['comments'])
+          && after.size() == before.size() + 1
+          && after[0:before.size()] == before
+          && validNewComment(after[before.size()]);
+      }
+
+      function validNewComment(c) {
+        return c.keys().hasOnly(['id', 'authorId', 'text', 'createdAt'])
+          && c.authorId == request.auth.uid
+          && isStr(c.text, 1, 300);
+      }
+
+      // 댓글 삭제: 1개만 지움, 내가 쓴 댓글이거나 내 게시물의 댓글
+      function commentRemoved() {
+        let before = resource.data.comments;
+        let after = request.resource.data.comments;
+        let removed = before.removeAll(after);
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['comments'])
+          && after.size() == before.size() - 1
+          && removed.size() == 1
+          && (removed[0].authorId == request.auth.uid || resource.data.authorId == request.auth.uid);
+      }
+    }
+
+    // ---------- 게시물 사진 (압축한 data URL) ----------
+    match /postPhotos/{postId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['data', 'authorId'])
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.data is string
+        && request.resource.data.data.size() < 1000000
+        // 같은 배치로 만드는 게시물의 작성자가 나인지 확인
+        && getAfter(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid;
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
+    }
+  }
+}

@@ -2,8 +2,8 @@
 
 오늘 먹은 **식단**과 **운동 기록(부위 · 머신 · 세트)** 을 인스타그램처럼 공유하는 운동인들의 SNS.
 
-> 현재는 웹(모바일 비율)으로 동작하는 MVP이며, 데이터는 브라우저 `localStorage`에 저장됩니다.
-> 이후 Firebase(로그인·DB·사진 저장) 연동과 Figma 앱 디자인을 진행할 예정입니다.
+> 웹(모바일 비율)으로 동작하는 MVP입니다. 백엔드는 **Firebase**(구글 로그인 + Firestore)를 사용하고,
+> Firebase 설정이 없으면 브라우저 `localStorage`에 저장하는 **로컬 모드**(예시 데이터 포함)로 실행됩니다.
 
 ## 실행 방법
 
@@ -21,8 +21,40 @@ npm run dev
 | `npm run preview` | 빌드 결과 미리보기 |
 | `npm run lint` | oxlint 검사 |
 
-처음 접속하면 가입 화면이 나옵니다. 닉네임·아이디를 입력하거나, 아래 **예시 계정**을 눌러 바로 둘러볼 수 있습니다.
-예시 데이터로 되돌리려면 *프로필 → ⚙️ → 데이터 초기화*.
+- **로컬 모드** (`.env.local` 없음): 가입 화면에서 닉네임·아이디를 입력하거나 **예시 계정**으로 둘러보기.
+  예시 데이터로 되돌리려면 *프로필 → ⚙️ → 데이터 초기화*.
+- **Firebase 모드** (`.env.local` 있음): *Google로 시작하기* → 프로필 만들기. 모든 사용자가 같은 데이터를 실시간으로 공유합니다.
+
+## Firebase 연결하기
+
+1. [Firebase 콘솔](https://console.firebase.google.com)에서 **프로젝트 추가** (Google Analytics는 꺼도 됩니다)
+2. 프로젝트 홈에서 **웹 앱 추가(`</>`)** → 앱 등록 → 화면에 나오는 `firebaseConfig` 값 확인
+3. **Authentication** → 시작하기 → 로그인 방법 → **Google** 사용 설정 → 저장
+4. **Firestore Database** → 데이터베이스 만들기 → 위치 **`asia-northeast3` (서울)** → **프로덕션 모드**
+   (위치는 나중에 바꿀 수 없습니다)
+5. Firestore → **규칙** 탭 → 이 저장소의 [`firestore.rules`](firestore.rules) 내용을 통째로 붙여넣고 **게시**
+6. 프로젝트 폴더에서 설정 파일 만들기
+   ```bash
+   cp .env.example .env.local
+   ```
+   `.env.local`에 2번의 값을 채우고 `npm run dev`를 다시 실행합니다. (`.env.local`은 Git에 올라가지 않습니다)
+7. 나중에 Vercel 등에 배포하면 *Authentication → 설정 → 승인된 도메인*에 배포 주소를 추가합니다. (`localhost`는 기본 허용)
+
+### Firestore 구조
+
+| 컬렉션 | 내용 |
+| --- | --- |
+| `users/{uid}` | 프로필 — 닉네임, 아이디, 소개, 목표, 아바타 색, 팔로잉 목록 |
+| `handles/{handle}` | `{ uid }` — @아이디 중복 방지 (트랜잭션으로 선점) |
+| `posts/{postId}` | 식단·운동 게시물, 좋아요(`likes[]`), 댓글(`comments[]`) |
+| `postPhotos/{postId}` | 압축한 사진 data URL |
+
+> **사진을 Cloud Storage가 아닌 Firestore에 저장하는 이유**: 2026년 2월부터 Cloud Storage는
+> Blaze(카드 등록) 요금제가 필수입니다. 무료 Spark 요금제로 운영하기 위해 사진을 1MiB 미만으로 압축해 Firestore에 저장합니다.
+
+보안 규칙 요약: 로그인한 사용자만 읽기 · 자기 프로필/게시물만 쓰기 · 남의 게시물은 *내 좋아요·내 댓글*만 추가/삭제 가능.
+
+(선택) 로컬 에뮬레이터: `npm i -g firebase-tools` 후 `firebase emulators:start`, `.env.local`에 `VITE_USE_EMULATORS=true`.
 
 ## 주요 기능
 
@@ -56,6 +88,7 @@ npm run dev
 
 - **Vite + React 19 + TypeScript**
 - **Tailwind CSS v4** (디자인 토큰은 `src/index.css`의 `@theme`)
+- **Firebase** — Authentication(Google), Cloud Firestore(실시간 구독 · 오프라인 캐시)
 - **React Router v7**, 아이콘 **lucide-react**, 폰트 Pretendard
 
 ## 폴더 구조
@@ -68,7 +101,13 @@ src/
 │  ├─ foods.ts           # 음식 영양정보 프리셋
 │  └─ seed.ts            # 예시 유저·게시물
 ├─ lib/
-│  ├─ store.ts           # localStorage 저장소 + useDB 훅 + actions  ← Firebase 전환 시 교체 지점
+│  ├─ store.ts           # 전역 상태 + useDB 훅 + actions (화면은 여기만 사용)
+│  ├─ backend/
+│  │  ├─ types.ts        # 저장소 인터페이스
+│  │  ├─ local.ts        # localStorage 구현 (로컬 모드)
+│  │  └─ firebase.ts     # Firebase Auth + Firestore 구현
+│  ├─ firebaseConfig.ts  # .env.local 읽기, 모드 결정
+│  ├─ errors.ts          # 오류 메시지 한국어화
 │  ├─ calc.ts            # 칼로리·탄단지·볼륨 계산
 │  ├─ stats.ts           # 잔디·연속일수·부위 밸런스·PR
 │  ├─ history.ts         # 지난 기록 찾기
@@ -80,14 +119,19 @@ src/
 │  ├─ form/              # 운동·식단 작성 폼, 종목 선택 시트
 │  ├─ stats/             # 잔디, 부위 밸런스
 │  └─ feed/              # 오늘 오운완 줄
-└─ pages/                # 피드, 탐색, 기록하기, 내 기록, 프로필, 게시물 상세, 온보딩
+└─ pages/                # 피드, 탐색, 기록하기, 내 기록, 프로필, 게시물 상세, 로그인, 온보딩
+firestore.rules          # Firestore 보안 규칙 (콘솔에 붙여넣기 또는 firebase deploy)
+firebase.json            # Firebase CLI · 에뮬레이터 설정
+.env.example             # Firebase 설정 템플릿
 ```
 
 ## 로드맵
 
-- [ ] Firebase Authentication (구글 로그인) — `OnboardingPage` 교체
-- [ ] Firestore — `lib/store.ts`의 `actions`를 Firestore 호출로 교체
-- [ ] Firebase Storage — 사진·프로필 이미지 업로드
+- [x] Firebase Authentication (구글 로그인)
+- [x] Firestore 실시간 DB + 보안 규칙
+- [x] 사진 저장 (Firestore, 무료 요금제)
+- [ ] 프로필 사진 업로드
+- [ ] 피드 페이지네이션 (현재 최근 300개 실시간 구독)
 - [ ] 식약처 식품영양성분 DB 공공 API로 음식 검색
 - [ ] 알림(좋아요·댓글·팔로우), 팔로워 목록
 - [ ] 루틴(분할) 저장 및 불러오기, 휴식 타이머
