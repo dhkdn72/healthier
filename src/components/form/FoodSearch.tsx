@@ -17,17 +17,12 @@ function AmountPanel({ item, onAdd, onClose }: { item: FoodSearchItem; onAdd: (f
   const value = toNum(amount)
   const scaled = scaleNutrition(item, value)
 
-  const quick = item.servingAmount
-    ? [
-        { label: '½회', v: item.servingAmount / 2 },
-        { label: `1회 (${formatNumber(item.servingAmount)}${unit})`, v: item.servingAmount },
-        { label: '2회', v: item.servingAmount * 2 },
-      ]
-    : [
-        { label: `${item.basisAmount / 2}${unit}`, v: item.basisAmount / 2 },
-        { label: `${item.basisAmount}${unit}`, v: item.basisAmount },
-        { label: `${item.basisAmount * 2}${unit}`, v: item.basisAmount * 2 },
-      ]
+  // 빠른 선택: 기준 중량의 ½ · 1 · 2배 (g으로 표시해서 의미가 헷갈리지 않게)
+  const base = item.servingAmount ?? item.basisAmount
+  const quick = [base / 2, base, base * 2].map((v) => {
+    const r = Math.round(v * 10) / 10
+    return { label: `${formatNumber(r)}${unit}`, v: r }
+  })
 
   function add() {
     if (value <= 0) return
@@ -43,6 +38,13 @@ function AmountPanel({ item, onAdd, onClose }: { item: FoodSearchItem; onAdd: (f
           <div className="text-[11px] text-muted">
             {item.basisAmount}
             {unit}당 {formatNumber(item.kcal)}kcal
+            {item.servingAmount && item.servingLabel && (
+              <>
+                {' '}
+                · {item.servingLabel} {formatNumber(item.servingAmount)}
+                {unit}
+              </>
+            )}
           </div>
         </div>
         <button type="button" onClick={onClose} aria-label="닫기" className="p-0.5 text-muted">
@@ -65,7 +67,7 @@ function AmountPanel({ item, onAdd, onClose }: { item: FoodSearchItem; onAdd: (f
           <button
             key={qb.label}
             type="button"
-            onClick={() => setAmount(String(Math.round(qb.v * 10) / 10))}
+            onClick={() => setAmount(String(qb.v))}
             className="rounded-md border border-line bg-white px-2.5 py-1 text-xs font-semibold"
           >
             {qb.label}

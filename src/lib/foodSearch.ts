@@ -10,7 +10,8 @@ export type FoodSearchItem = {
   carbs: number
   protein: number
   fat: number
-  servingAmount?: number // 1회 제공량 (basisUnit 단위)
+  servingAmount?: number // 1회 섭취참고량 또는 식품중량 (basisUnit 단위)
+  servingLabel?: '1회 섭취참고량' | '식품중량'
 }
 
 export type FoodSearchResult =

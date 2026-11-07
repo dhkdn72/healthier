@@ -15,8 +15,9 @@ const ENDPOINTS = [
 ]
 
 /**
- * 응답 필드 이름 (영양성분 표준데이터 항목 순서 기준).
- * 실제 응답과 다르면 ?raw=1 로 원본을 확인해서 여기만 고치면 된다.
+ * 응답 필드 이름 — 2026-11-08 실제 응답(FoodNtrCpntDbInfo03)으로 확인.
+ * 검산: 샌드위치_닭가슴살 100g → 4×단백질 + 9×지방 + 4×탄수화물 = 239.8 ≈ AMT_NUM1(240)
+ * 바뀌면 ?raw=1 로 원본을 확인해서 여기만 고치면 된다.
  */
 const FIELD = {
   code: 'FOOD_CD',
@@ -28,8 +29,8 @@ const FIELD = {
   protein: 'AMT_NUM3', // 단백질(g)
   fat: 'AMT_NUM4', // 지방(g)
   carbs: 'AMT_NUM6', // 탄수화물(g)
-  serving: 'NUTRI_AMOUNT_SERVING', // 1회 섭취참고량 (예: "30g")
-  weight: 'Z10500', // 식품중량 (예: "300g")
+  serving: 'NUTRI_AMOUNT_SERVING', // 1회 섭취참고량 (예: "30g", 비어 있는 경우 많음)
+  weight: 'Z10500', // 식품중량 (예: "230.000g")
 } as const
 
 export type FoodSearchItem = {
@@ -42,7 +43,8 @@ export type FoodSearchItem = {
   carbs: number
   protein: number
   fat: number
-  servingAmount?: number // 1회 제공량 (basisUnit 단위)
+  servingAmount?: number // 1회 섭취참고량 또는 식품중량 (basisUnit 단위)
+  servingLabel?: '1회 섭취참고량' | '식품중량'
 }
 
 type Raw = Record<string, unknown>
@@ -96,16 +98,20 @@ function normalize(raw: Raw): FoodSearchItem | null {
   const kcal = num(raw[FIELD.kcal])
   if (!name || !Number.isFinite(kcal)) return null
   const basis = parseAmount(raw[FIELD.basis]) ?? { amount: 100, unit: 'g' as const }
-  const serving = parseAmount(raw[FIELD.serving]) ?? parseAmount(raw[FIELD.weight])
+  const refServing = parseAmount(raw[FIELD.serving])
+  const weight = parseAmount(raw[FIELD.weight])
+  const serving = refServing ?? weight
+  const servingLabel = refServing ? ('1회 섭취참고량' as const) : weight ? ('식품중량' as const) : undefined
   const group = str(raw[FIELD.group])
   const maker = str(raw[FIELD.maker])
   const n = (k: keyof typeof FIELD) => {
     const v = num(raw[FIELD[k]])
     return Number.isFinite(v) ? round1(v) : 0
   }
+  const useServing = serving && serving.unit === basis.unit
   return {
     code: str(raw[FIELD.code]) || name,
-    name,
+    name: name.replace(/_/g, ' · '), // "샌드위치_닭가슴살" → "샌드위치 · 닭가슴살"
     source: [group, maker].filter(Boolean).join(' · '),
     basisAmount: basis.amount,
     basisUnit: basis.unit,
@@ -113,15 +119,26 @@ function normalize(raw: Raw): FoodSearchItem | null {
     carbs: n('carbs'),
     protein: n('protein'),
     fat: n('fat'),
-    servingAmount: serving && serving.unit === basis.unit ? serving.amount : undefined,
+    servingAmount: useServing ? serving.amount : undefined,
+    servingLabel: useServing ? servingLabel : undefined,
   }
+}
+
+const compact = (v: string) => v.replace(/[\s_·,()]/g, '').toLowerCase()
+
+/** 정확히 일치 → 검색어로 시작 → 포함 순, 같으면 이름이 짧은 것(덜 가공된 것) 먼저 */
+function relevance(item: FoodSearchItem, q: string) {
+  const n = compact(item.name)
+  const k = compact(q)
+  const rank = n === k ? 0 : n.startsWith(k) ? 1 : n.includes(k) ? 2 : 3
+  return rank * 1000 + n.length
 }
 
 async function callUpstream(endpoint: string, serviceKey: string, q: string) {
   const url = new URL(endpoint)
   url.searchParams.set('serviceKey', serviceKey)
   url.searchParams.set('pageNo', '1')
-  url.searchParams.set('numOfRows', '30')
+  url.searchParams.set('numOfRows', '100') // 넉넉히 받아서 관련도 순으로 정렬 후 30개만 돌려준다
   url.searchParams.set('type', 'json')
   url.searchParams.set('FOOD_NM_KR', q)
 
@@ -164,7 +181,11 @@ export async function GET(request: Request): Promise<Response> {
       }
 
       if (ok) {
-        const items = parsed.items.map(normalize).filter((x): x is FoodSearchItem => x !== null)
+        const items = parsed.items
+          .map(normalize)
+          .filter((x): x is FoodSearchItem => x !== null)
+          .sort((a, b) => relevance(a, q) - relevance(b, q))
+          .slice(0, 30)
         // 같은 검색어는 CDN에 하루 캐시 → 무료 호출 한도 절약
         return json({ items }, 200, { 'cache-control': 'public, s-maxage=86400, stale-while-revalidate=604800' })
       }
