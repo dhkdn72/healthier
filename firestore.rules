@@ -72,9 +72,21 @@ service cloud.firestore {
         && request.resource.data.likes.size() == 0
         && request.resource.data.comments.size() == 0;
 
-      allow update: if signedIn() && (likeChanged() || commentAdded() || commentRemoved());
+      allow update: if signedIn() && (authorEdited() || likeChanged() || commentAdded() || commentRemoved());
 
       allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
+
+      // 작성자의 게시물 수정: 내용만 바꿀 수 있음 (작성자·작성일·종류·좋아요·댓글은 그대로)
+      function authorEdited() {
+        return resource.data.authorId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'caption', 'tags', 'photoRef', 'mealType', 'foods',
+            'bodyParts', 'exercises', 'durationMin', 'condition', 'editedAt'
+          ])
+          && isStr(request.resource.data.caption, 0, 500)
+          && request.resource.data.tags is list && request.resource.data.tags.size() <= 10
+          && request.resource.data.editedAt is number;
+      }
 
       // 좋아요: likes 배열에서 "나"만 추가/제거
       function likeChanged() {
@@ -125,7 +137,13 @@ service cloud.firestore {
         && request.resource.data.data.size() < 1000000
         // 같은 배치로 만드는 게시물의 작성자가 나인지 확인
         && getAfter(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid;
-      allow update: if false;
+      // 게시물 수정에서 사진 교체
+      allow update: if signedIn()
+        && resource.data.authorId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['data', 'authorId'])
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.data is string
+        && request.resource.data.data.size() < 1000000;
       allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
     }
   }

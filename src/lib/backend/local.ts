@@ -93,9 +93,21 @@ export const localBackend: Backend = {
     }))
   },
 
+  async removeFollower(me, followerId) {
+    updateUser(followerId, (u) => ({ ...u, following: u.following.filter((id) => id !== me.id) }))
+  },
+
   async addPost(me, input) {
     const post = { ...input, id: uid('p_'), authorId: me.id, createdAt: Date.now(), likes: [], comments: [] } as Post
     commit({ ...db, posts: [post, ...db.posts] })
+  },
+
+  async updatePost(_me, post, input, photoChanged) {
+    updatePost(post.id, (p) => {
+      const next = { ...p, ...input, kind: p.kind, editedAt: Date.now() } as Post
+      next.photo = photoChanged ? input.photo : p.photo
+      return next
+    })
   },
 
   async deletePost(post) {
@@ -115,6 +127,13 @@ export const localBackend: Backend = {
 
   async deleteComment(post, comment) {
     updatePost(post.id, (p) => ({ ...p, comments: p.comments.filter((c) => c.id !== comment.id) }))
+  },
+
+  async editComment(post, comment, text) {
+    updatePost(post.id, (p) => ({
+      ...p,
+      comments: p.comments.map((c) => (c.id === comment.id ? { ...c, text, editedAt: Date.now() } : c)),
+    }))
   },
 
   async loadPhoto() {

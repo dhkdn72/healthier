@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Heart, MessageCircle, Trash2 } from 'lucide-react'
+import { Heart, MessageCircle, Pencil, Trash2 } from 'lucide-react'
 import { useUsersById } from '../../lib/hooks'
 import { actions, useCurrentUser } from '../../lib/store'
 import { timeAgo } from '../../lib/time'
@@ -48,14 +48,20 @@ export default function PostCard({ post, detail = false }: Props) {
             <div className="truncate text-sm font-bold">{author.nickname}</div>
             <div className="truncate text-xs text-muted">
               @{author.handle} · {timeAgo(post.createdAt)}
+              {post.editedAt && ' · 수정됨'}
             </div>
           </div>
         </Link>
         <KindBadge kind={post.kind} />
         {post.authorId === me.id && (
-          <button onClick={remove} aria-label="게시물 삭제" className="p-1 text-muted hover:text-brand">
-            <Trash2 size={16} />
-          </button>
+          <>
+            <Link to={`/post/${post.id}/edit`} aria-label="게시물 수정" className="p-1 text-muted hover:text-ink">
+              <Pencil size={16} />
+            </Link>
+            <button onClick={remove} aria-label="게시물 삭제" className="p-1 text-muted hover:text-brand">
+              <Trash2 size={16} />
+            </button>
+          </>
         )}
       </header>
 

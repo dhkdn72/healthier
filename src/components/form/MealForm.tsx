@@ -5,11 +5,11 @@ import { FOOD_PRESETS } from '../../data/foods'
 import type { FoodPreset } from '../../data/foods'
 import { formatNumber, mealTotals } from '../../lib/calc'
 import { uid } from '../../lib/id'
-import type { FoodItem, MealType, NewPostInput } from '../../types'
+import type { FoodItem, MealPost, MealType, NewPostInput } from '../../types'
 import Chips from '../Chips'
 import FoodSearch from './FoodSearch'
 import MacroBar from '../post/MacroBar'
-import { emptyMeta, parseTags } from './meta'
+import { emptyMeta, metaFromPost, parseTags } from './meta'
 import type { PostMeta } from './meta'
 import PostMetaFields from './PostMetaFields'
 import { inputCls, labelCls, numberCls, toNum } from './styles'
@@ -47,14 +47,28 @@ function toFoodItem(d: DraftFood): FoodItem {
 
 const emptyCustom = { name: '', amount: '', kcal: '', carbs: '', protein: '', fat: '' }
 
-type Props = { onSubmit: (input: NewPostInput) => void; busy?: boolean }
+/** 저장된 음식 → 편집용 초안 (게시물 수정 시) */
+const toDraftFood = (f: FoodItem): DraftFood => ({
+  key: uid('d_'),
+  base: { name: f.name, amount: f.amount, kcal: f.kcal, carbs: f.carbs, protein: f.protein, fat: f.fat },
+  qty: 1,
+})
 
-export default function MealForm({ onSubmit, busy = false }: Props) {
-  const [mealType, setMealType] = useState<MealType>(guessMealType)
-  const [foods, setFoods] = useState<DraftFood[]>([])
+type Props = {
+  onSubmit: (input: NewPostInput) => void
+  busy?: boolean
+  /** 게시물 수정 시 기존 값 */
+  initial?: MealPost
+  initialPhoto?: string
+  submitLabel?: string
+}
+
+export default function MealForm({ onSubmit, busy = false, initial, initialPhoto, submitLabel = '식단 올리기' }: Props) {
+  const [mealType, setMealType] = useState<MealType>(() => initial?.mealType ?? guessMealType())
+  const [foods, setFoods] = useState<DraftFood[]>(() => initial?.foods.map(toDraftFood) ?? [])
   const [custom, setCustom] = useState(emptyCustom)
   const [showCustom, setShowCustom] = useState(false)
-  const [meta, setMeta] = useState<PostMeta>(emptyMeta)
+  const [meta, setMeta] = useState<PostMeta>(() => (initial ? metaFromPost(initial, initialPhoto) : emptyMeta))
   const [error, setError] = useState('')
 
   const addPreset = (base: FoodPreset) => {
@@ -241,7 +255,7 @@ export default function MealForm({ onSubmit, busy = false }: Props) {
 
       {error && <p className="text-sm font-semibold text-brand">{error}</p>}
       <button type="button" onClick={submit} disabled={busy} className="w-full rounded-xl bg-meal py-3.5 font-bold text-white disabled:opacity-50">
-        {busy ? '올리는 중…' : '식단 올리기'}
+        {busy ? '저장 중…' : submitLabel}
       </button>
     </div>
   )

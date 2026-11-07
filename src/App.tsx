@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import AppLayout from './components/layout/AppLayout'
 import Splash, { ErrorScreen } from './components/Splash'
 import { useCurrentUser, useMode, useSession } from './lib/store'
+import EditPostPage from './pages/EditPostPage'
 import ExplorePage from './pages/ExplorePage'
 import FeedPage from './pages/FeedPage'
 import LoginPage from './pages/LoginPage'
@@ -33,6 +34,7 @@ export default function App() {
         <Route path="me" element={<ProfilePage />} />
         <Route path="u/:handle" element={<ProfilePage />} />
         <Route path="post/:postId" element={<PostDetailPage />} />
+        <Route path="post/:postId/edit" element={<EditPostPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

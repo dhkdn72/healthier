@@ -18,12 +18,17 @@ export interface Backend {
   createProfile(input: ProfileInput & { avatarColor: string }): Promise<void>
   updateProfile(me: User, patch: Partial<Pick<User, 'nickname' | 'bio' | 'goal'>>): Promise<void>
   setFollow(me: User, targetId: string, follow: boolean): Promise<void>
+  /** 나를 팔로우하는 사람의 팔로잉 목록에서 나를 뺀다 (팔로워 삭제) */
+  removeFollower(me: User, followerId: string): Promise<void>
 
   addPost(me: User, input: NewPostInput): Promise<void>
+  /** 내 게시물 수정. photoChanged가 false면 사진은 그대로 둔다 */
+  updatePost(me: User, post: Post, input: NewPostInput, photoChanged: boolean): Promise<void>
   deletePost(post: Post): Promise<void>
   setLike(me: User, post: Post, like: boolean): Promise<void>
   addComment(post: Post, comment: Comment): Promise<void>
   deleteComment(post: Post, comment: Comment): Promise<void>
+  editComment(post: Post, comment: Comment, text: string): Promise<void>
   /** Firebase 모드에서 따로 저장한 사진(data URL) 불러오기 */
   loadPhoto(ref: string): Promise<string | null>
 

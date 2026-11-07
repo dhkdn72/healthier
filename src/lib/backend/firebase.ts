@@ -5,6 +5,7 @@ import {
   arrayUnion,
   collection,
   connectFirestoreEmulator,
+  deleteField,
   doc,
   getDoc,
   initializeFirestore,
@@ -18,7 +19,7 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore'
-import type { Post, User } from '../../types'
+import type { Comment, Post, User } from '../../types'
 import { errorMessage } from '../errors'
 import { firebaseConfig, useEmulators } from '../firebaseConfig'
 import type { Backend } from './types'
@@ -160,6 +161,11 @@ export const firebaseBackend: Backend = {
     })
   },
 
+  async removeFollower(me, followerId) {
+    // 보안 규칙: 남의 문서는 following 배열에서 '나'를 빼는 것만 허용
+    await updateDoc(doc(db, 'users', followerId), { following: arrayRemove(me.id) })
+  },
+
   async addPost(me, input) {
     const { photo, ...rest } = input
     const postRef = doc(collection(db, 'posts'))
@@ -173,6 +179,24 @@ export const firebaseBackend: Backend = {
       likes: [],
       comments: [],
     })
+    await batch.commit()
+  },
+
+  async updatePost(me, post, input, photoChanged) {
+    const { photo, kind: _kind, ...rest } = input
+    const postRef = doc(db, 'posts', post.id)
+    const batch = writeBatch(db)
+    const patch: Record<string, unknown> = { ...rest, editedAt: Date.now() }
+    if (photoChanged) {
+      if (photo) {
+        batch.set(doc(db, 'postPhotos', post.id), { data: photo, authorId: me.id })
+        patch.photoRef = post.id
+      } else {
+        if (post.photoRef) batch.delete(doc(db, 'postPhotos', post.photoRef))
+        patch.photoRef = deleteField()
+      }
+    }
+    batch.update(postRef, patch)
     await batch.commit()
   },
 
@@ -194,6 +218,20 @@ export const firebaseBackend: Backend = {
   async deleteComment(post, comment) {
     // arrayRemove는 값이 완전히 같은 원소를 지운다 → 스냅샷에서 받은 comment 객체를 그대로 넘긴다
     await updateDoc(doc(db, 'posts', post.id), { comments: arrayRemove(comment) })
+  },
+
+  /** 댓글 배열 전체를 트랜잭션으로 교체 (배열 안의 한 원소만 바꾸는 연산이 없어서) */
+  async editComment(post, comment, text) {
+    const postRef = doc(db, 'posts', post.id)
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(postRef)
+      if (!snap.exists()) throw new Error('게시물을 찾을 수 없어요')
+      const comments = (snap.data().comments ?? []) as Comment[]
+      if (!comments.some((c) => c.id === comment.id)) throw new Error('댓글을 찾을 수 없어요')
+      tx.update(postRef, {
+        comments: comments.map((c) => (c.id === comment.id ? { ...c, text, editedAt: Date.now() } : c)),
+      })
+    })
   },
 
   async loadPhoto(ref) {

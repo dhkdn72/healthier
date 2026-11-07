@@ -9,7 +9,7 @@ import { timeAgo } from '../../lib/time'
 import type { BodyPart, Equipment, ExerciseEntry, NewPostInput, WorkoutPost } from '../../types'
 import ExercisePicker from './ExercisePicker'
 import type { PickedExercise } from './ExercisePicker'
-import { emptyMeta, parseTags } from './meta'
+import { emptyMeta, metaFromPost, parseTags } from './meta'
 import type { PostMeta } from './meta'
 import PostMetaFields from './PostMetaFields'
 import { inputCls, labelCls, numberCls, toNum } from './styles'
@@ -49,15 +49,35 @@ function draftVolume(list: DraftExercise[]) {
   return list.reduce((acc, d) => acc + d.sets.reduce((a, s) => a + toNum(s.weight) * toNum(s.reps), 0), 0)
 }
 
-type Props = { onSubmit: (input: NewPostInput) => void; busy?: boolean }
+/** 저장된 종목 → 편집용 초안 (게시물 수정 시) */
+const toDraft = (e: ExerciseEntry): DraftExercise => ({
+  key: uid('d_'),
+  exerciseId: e.exerciseId,
+  name: e.name,
+  bodyPart: e.bodyPart,
+  equipment: e.equipment,
+  machineNote: e.machineNote ?? '',
+  sets: toDraftSets(e),
+  minutes: e.cardio ? String(e.cardio.minutes) : '',
+  km: e.cardio?.km ? String(e.cardio.km) : '',
+})
 
-export default function WorkoutForm({ onSubmit, busy = false }: Props) {
+type Props = {
+  onSubmit: (input: NewPostInput) => void
+  busy?: boolean
+  /** 게시물 수정 시 기존 값 */
+  initial?: WorkoutPost
+  initialPhoto?: string
+  submitLabel?: string
+}
+
+export default function WorkoutForm({ onSubmit, busy = false, initial, initialPhoto, submitLabel = '오운완 올리기' }: Props) {
   const me = useCurrentUser()!
-  const [exercises, setExercises] = useState<DraftExercise[]>([])
+  const [exercises, setExercises] = useState<DraftExercise[]>(() => initial?.exercises.map(toDraft) ?? [])
   const [picking, setPicking] = useState(false)
-  const [duration, setDuration] = useState('60')
-  const [condition, setCondition] = useState<WorkoutPost['condition']>(4)
-  const [meta, setMeta] = useState<PostMeta>(emptyMeta)
+  const [duration, setDuration] = useState(initial ? String(initial.durationMin) : '60')
+  const [condition, setCondition] = useState<WorkoutPost['condition']>(initial ? initial.condition : 4)
+  const [meta, setMeta] = useState<PostMeta>(() => (initial ? metaFromPost(initial, initialPhoto) : emptyMeta))
   const [error, setError] = useState('')
 
   const update = (key: string, fn: (d: DraftExercise) => DraftExercise) =>
@@ -308,7 +328,7 @@ export default function WorkoutForm({ onSubmit, busy = false }: Props) {
 
       {error && <p className="text-sm font-semibold text-brand">{error}</p>}
       <button type="button" onClick={submit} disabled={busy} className="w-full rounded-xl bg-brand py-3.5 font-bold text-white disabled:opacity-50">
-        {busy ? '올리는 중…' : '오운완 올리기'}
+        {busy ? '저장 중…' : submitLabel}
       </button>
 
       {picking && <ExercisePicker onPick={addExercise} onClose={() => setPicking(false)} />}

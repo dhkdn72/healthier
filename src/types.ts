@@ -65,6 +65,7 @@ export type Comment = {
   authorId: string
   text: string
   createdAt: number
+  editedAt?: number // 수정한 시각 (수정된 댓글만)
 }
 
 type PostBase = {
@@ -77,6 +78,7 @@ type PostBase = {
   tags: string[] // 해시태그 (# 제외)
   likes: string[] // 좋아요 누른 userId
   comments: Comment[]
+  editedAt?: number // 수정한 시각 (수정된 게시물만)
 }
 
 export type MealPost = PostBase & {

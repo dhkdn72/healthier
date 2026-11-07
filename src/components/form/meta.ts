@@ -10,3 +10,8 @@ export function parseTags(text: string): string[] {
     .filter(Boolean)
   return [...new Set(tags)].slice(0, 10)
 }
+
+/** 수정 화면 초기값: 저장된 게시물 → 폼 값 */
+export function metaFromPost(post: { caption: string; tags: string[] }, photo?: string): PostMeta {
+  return { photo, caption: post.caption, tagsText: post.tags.map((t) => `#${t}`).join(' ') }
+}

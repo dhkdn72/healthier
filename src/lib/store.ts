@@ -133,9 +133,21 @@ export const actions = {
     })
   },
 
+  /** 팔로워 삭제: 상대의 팔로잉 목록에서 나를 뺀다 */
+  removeFollower(followerId: string) {
+    fireAndForget(async (b) => b.removeFollower(requireMe(), followerId))
+  },
+
   /* ---------- 게시물 ---------- */
   async addPost(input: NewPostInput) {
     await (await backendReady).addPost(requireMe(), input)
+  },
+
+  async updatePost(postId: string, input: NewPostInput, photoChanged: boolean) {
+    const me = requireMe()
+    const post = findPost(postId)
+    if (post.authorId !== me.id) throw new Error('내 게시물만 수정할 수 있어요')
+    await (await backendReady).updatePost(me, post, input, photoChanged)
   },
 
   deletePost(postId: string) {
@@ -170,6 +182,15 @@ export const actions = {
       if (!comment || (comment.authorId !== me.id && post.authorId !== me.id)) return
       await b.deleteComment(post, comment)
     })
+  },
+
+  async editComment(postId: string, commentId: string, text: string) {
+    const body = text.trim()
+    if (!body) throw new Error('댓글 내용을 입력해 주세요')
+    const post = findPost(postId)
+    const comment = post.comments.find((c) => c.id === commentId)
+    if (!comment || comment.authorId !== requireMe().id) throw new Error('내 댓글만 수정할 수 있어요')
+    await (await backendReady).editComment(post, comment, body)
   },
 
   async loadPhoto(ref: string) {
