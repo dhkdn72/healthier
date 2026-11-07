@@ -15,7 +15,7 @@ export type FoodSearchItem = {
 }
 
 export type FoodSearchResult =
-  | { status: 'ok'; items: FoodSearchItem[] }
+  | { status: 'ok'; items: FoodSearchItem[]; fallback: string | null } // fallback: 메뉴가 없어 대신 검색한 음식 종류
   | { status: 'not_configured' }
   | { status: 'error'; message: string }
 
@@ -30,7 +30,7 @@ export function searchFoods(query: string): Promise<FoodSearchResult> {
         const data = await res.json().catch(() => null)
         if (res.status === 501) return { status: 'not_configured' }
         if (!res.ok) return { status: 'error', message: data?.message ?? '검색에 실패했어요' }
-        return { status: 'ok', items: (data?.items ?? []) as FoodSearchItem[] }
+        return { status: 'ok', items: (data?.items ?? []) as FoodSearchItem[], fallback: data?.fallback ?? null }
       })
       .catch((): FoodSearchResult => ({ status: 'error', message: '검색 서버에 연결할 수 없어요' }))
     // 실패한 결과는 다시 시도할 수 있게 캐시하지 않는다

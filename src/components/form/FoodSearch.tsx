@@ -129,7 +129,7 @@ export default function FoodSearch({ onAdd }: Props) {
             setQuery(e.target.value)
             setSelected(null)
           }}
-          placeholder="먹은 음식 검색 (예: 닭가슴살, 김치찌개)"
+          placeholder="먹은 음식 검색 (예: 엽기떡볶이, 햄버거)"
           className={`${inputCls} pr-10 pl-10`}
         />
         {loading && <Loader2 size={18} className="absolute top-1/2 right-3 -translate-y-1/2 animate-spin text-muted" />}
@@ -158,8 +158,16 @@ export default function FoodSearch({ onAdd }: Props) {
           {current.status === 'error' && <p className="p-3 text-xs text-brand">{current.message}</p>}
           {current.status === 'ok' &&
             (current.items.length === 0 ? (
-              <p className="p-3 text-xs text-muted">검색 결과가 없어요. 다른 이름으로 검색하거나 직접 입력해 주세요.</p>
+              <p className="p-3 text-xs text-muted">
+                검색 결과가 없어요. ‘떡볶이’, ‘햄버거’처럼 음식 종류로 검색하거나 직접 입력해 주세요.
+              </p>
             ) : (
+              <>
+              {current.fallback && (
+                <p className="border-b border-line bg-paper px-3 py-2 text-[11px] text-muted">
+                  ‘{q}’ 메뉴가 없어서 <b className="text-ink">‘{current.fallback}’</b> 결과로 대략 계산해요
+                </p>
+              )}
               <ul className="max-h-72 divide-y divide-line overflow-y-auto">
                 {current.items.map((it) => (
                   <li key={it.code}>
@@ -183,6 +191,7 @@ export default function FoodSearch({ onAdd }: Props) {
                   </li>
                 ))}
               </ul>
+              </>
             ))}
         </div>
       )}

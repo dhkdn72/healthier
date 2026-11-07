@@ -1,14 +1,10 @@
 /**
- * GET /api/foods?q=닭가슴살                → 음식 검색 결과 (원재료 → 음식 → 가공식품 순)
- * GET /api/foods?q=닭가슴살&raw=1          → 각 출처의 원본 응답 앞부분 (필드 확인용)
- * GET /api/foods?probe=가슴살,달걀         → 검색어별·출처별 개수와 이름 목록 (이름 규칙 확인용)
+ * GET /api/foods?q=엽기떡볶이        → 음식 검색 결과 (대략적인 칼로리 계산용)
+ * GET /api/foods?q=햄버거&raw=1      → 원본 응답 앞부분 (필드 확인용)
  *
- * 두 공공데이터 API를 함께 검색한다 (같은 공공데이터포털 인증키 사용, 각각 활용신청 필요).
- *   1) mfds     : 식품의약품안전처_식품영양성분DB정보 — 음식(D)·가공식품(P)이 앞쪽에 온다
- *   2) material : 전국통합식품영양성분정보(원재료성식품)표준데이터 — 생재료(R)만 들어 있다
- *
- * 왜 두 개인가: mfds는 결과를 식품코드 순(D → P → R)으로 주기 때문에 생재료가 항상 맨 뒤에 있고,
- * 수천 건짜리 검색어(예: 가슴살 4,237건)는 마지막 페이지를 받는 데 시간이 너무 오래 걸린다 (2026-11-08 확인).
+ * 식품의약품안전처_식품영양성분DB정보 (공공데이터포털) 프록시.
+ * 외식·프랜차이즈 메뉴(음식)와 가공식품이 들어 있다. 정확한 메뉴가 없으면 음식 종류로 다시 찾는다
+ * (엽기떡볶이 → 떡볶이).
  *
  * - 인증키(DATA_GO_KR_SERVICE_KEY)는 서버에만 둔다. 공공데이터포털은 브라우저 직접 호출(CORS)도 막는다.
  * - Vercel에서는 서버리스 함수, 로컬 개발(npm run dev)에서는 vite.config.ts 미들웨어로 실행된다.
@@ -31,9 +27,9 @@ export type FoodSearchItem = {
   servingLabel?: '1회 섭취참고량' | '식품중량'
 }
 
-/** 출처별 설정. 필드는 후보 이름을 순서대로 찾는다 (첫 번째로 값이 있는 것을 사용) */
+/** 출처 설정. 필드는 후보 이름을 순서대로 찾는다 (첫 번째로 값이 있는 것을 사용) */
 type SourceConfig = {
-  id: 'mfds' | 'material'
+  id: 'mfds'
   endpoints: string[]
   nameParam: string
   fields: {
@@ -75,27 +71,6 @@ const SOURCES: SourceConfig[] = [
       carbs: ['AMT_NUM6'],
       serving: ['NUTRI_AMOUNT_SERVING'],
       weight: ['Z10500'], // "230.000g"
-    },
-  },
-  {
-    id: 'material',
-    endpoints: ['https://api.data.go.kr/openapi/tn_pubr_public_nutri_material_info_api'],
-    nameParam: 'foodNm',
-    // 공공데이터포털 표준데이터 API의 영문 항목명 (같은 계열 API의 enerc·water 표기 기준).
-    // 실제 응답과 다르면 ?raw=1 로 확인해서 후보를 추가하면 된다.
-    fields: {
-      code: ['foodCd'],
-      name: ['foodNm'],
-      group: ['dataCd'],
-      groupName: ['typeNm', 'dataNm'],
-      maker: ['mfrNm'],
-      basis: ['nutConSrtrQua'],
-      kcal: ['enerc'],
-      protein: ['prot'],
-      fat: ['fatce'],
-      carbs: ['chocdf'],
-      serving: ['servSize'],
-      weight: ['foodSize'],
     },
   },
 ]
@@ -170,7 +145,7 @@ function normalize(src: SourceConfig, raw: Raw): Normalized | null {
   if (!name || !Number.isFinite(kcal)) return null
 
   const groupCode = (str(pick(raw, f.group)) || str(pick(raw, f.code))).charAt(0).toUpperCase()
-  const group: Group = src.id === 'material' ? 'R' : groupCode === 'R' || groupCode === 'D' || groupCode === 'P' ? groupCode : ''
+  const group: Group = groupCode === 'R' || groupCode === 'D' || groupCode === 'P' ? groupCode : ''
   const basis = parseAmount(pick(raw, f.basis)) ?? { amount: 100, unit: 'g' as const }
   const refServing = parseAmount(pick(raw, f.serving))
   const weight = parseAmount(pick(raw, f.weight))
@@ -204,27 +179,35 @@ const compact = (v: string) => v.replace(/[\s_·,()]/g, '').toLowerCase()
 
 type Variant = { term: string; require?: string[] }
 
-/** 같은 뜻의 다른 표기 (부분 치환). 2026-11-08 probe: 원재료는 "달걀, 생것"처럼 저장되고 "계란"으로는 원재료가 0건 */
+/** 같은 뜻의 다른 표기 (부분 치환). 2026-11-08 확인: DB는 "계란"보다 "달걀"로 저장된 음식이 훨씬 많다 */
 const SYNONYMS: [from: string, to: string][] = [
   ['계란', '달걀'],
-  ['소고기', '쇠고기'],
   ['오트밀', '귀리'],
 ]
 
-/** 붙여 쓴 부위 이름: 닭가슴살 → '가슴살'로도 검색하되 이름에 '닭'이 있는 것만 */
-const COMPOUNDS: [word: string, term: string, require: string][] = [
-  ['닭가슴살', '가슴살', '닭'],
-  ['닭안심', '안심', '닭'],
-  ['닭다리', '다리', '닭'],
-  ['돼지안심', '안심', '돼지'],
-]
+/**
+ * 메뉴명이 DB에 없을 때 다시 찾을 음식 종류 (긴 단어부터 확인).
+ * 예: "엽기떡볶이" → "떡볶이", "빅맥버거" → "버거"
+ */
+const FALLBACK_WORDS = [
+  '떡볶이', '햄버거', '버거', '피자', '치킨', '김밥', '라면', '짜장면', '짬뽕', '돈까스', '돈가스',
+  '볶음밥', '비빔밥', '국밥', '찌개', '샐러드', '샌드위치', '토스트', '파스타', '스파게티', '도시락',
+  '마라탕', '탕수육', '냉면', '우동', '쌀국수', '덮밥', '죽', '만두', '순대', '족발', '보쌈',
+  '삼겹살', '갈비', '불고기', '닭갈비', '찜닭', '닭강정', '핫도그', '케이크', '빵', '쿠키', '아이스크림',
+  '라떼', '커피', '스무디', '주스', '요거트', '시리얼', '프로틴',
+].sort((a, b) => b.length - a.length)
 
 function variantsOf(q: string): Variant[] {
   const k = compact(q)
   const out: Variant[] = []
   for (const [from, to] of SYNONYMS) if (k.includes(from)) out.push({ term: q.replaceAll(from, to) })
-  for (const [word, term, require] of COMPOUNDS) if (k === word) out.push({ term, require: [require] })
   return out.filter((v, i) => compact(v.term) !== k && out.findIndex((o) => o.term === v.term) === i).slice(0, 2)
+}
+
+/** 검색어에 들어 있는 음식 종류 단어 (없으면 null) */
+function fallbackOf(q: string): string | null {
+  const k = compact(q)
+  return FALLBACK_WORDS.find((w) => k.includes(w) && k !== w) ?? null
 }
 
 /** 이름이 검색어(또는 보정어)와 얼마나 맞는지: 0 일치 / 1 시작 / 2 포함 / null 무관 */
@@ -301,7 +284,7 @@ function getServiceKey(): string {
 
 type SourceResult = { src: SourceConfig; term: string; page?: Page; error?: string }
 
-/** 검색어(+보정어) × 출처를 병렬로 호출. 한 출처가 실패해도 나머지 결과는 쓴다 */
+/** 검색어(+보정어)를 병렬로 호출. 하나가 실패해도 나머지 결과는 쓴다 */
 async function searchAll(serviceKey: string, terms: string[]): Promise<SourceResult[]> {
   return Promise.all(
     terms.flatMap((term) =>
@@ -321,36 +304,6 @@ export async function GET(request: Request): Promise<Response> {
   const serviceKey = getServiceKey()
   if (!serviceKey) return json({ error: 'not_configured', message: '음식 검색 키가 설정되지 않았어요' }, 501)
 
-  // 진단: 검색어별·출처별 이름 목록 (?probe=가슴살,달걀)
-  const probe = url.searchParams.get('probe')
-  if (probe) {
-    const terms = probe.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 6)
-    const results = await searchAll(serviceKey, terms)
-    return json({
-      probe: terms.map((term) => ({
-        term,
-        variants: variantsOf(term),
-        sources: Object.fromEntries(
-          results
-            .filter((r) => r.term === term)
-            .map((r) => {
-              if (!r.page) return [r.src.id, { error: r.error }]
-              const groups: Record<string, number> = {}
-              const names: Record<string, string[]> = {}
-              for (const raw of r.page.items) {
-                const item = normalize(r.src, raw)
-                const g = item?.group || '?'
-                groups[g] = (groups[g] ?? 0) + 1
-                const list = names[g] ?? (names[g] = [])
-                if (list.length < (g === 'P' ? 6 : 30)) list.push(item?.name ?? str(pick(raw, r.src.fields.name)))
-              }
-              return [r.src.id, { totalCount: r.page.totalCount, groups, names }]
-            }),
-        ),
-      })),
-    })
-  }
-
   const q = (url.searchParams.get('q') ?? '').trim()
   if (q.length < 1 || q.length > 30) return json({ error: '검색어는 1~30자로 입력해 주세요' }, 400)
 
@@ -365,9 +318,19 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   const variants = variantsOf(q)
-  const results = await searchAll(serviceKey, [q, ...variants.map((v) => v.term)])
+  let results = await searchAll(serviceKey, [q, ...variants.map((v) => v.term)])
   if (results.every((r) => !r.page)) {
     return json({ error: 'upstream_failed', message: '영양 DB에서 결과를 받지 못했어요', detail: results.map((r) => `${r.src.id}: ${r.error}`) }, 502)
+  }
+
+  // 정확한 메뉴가 없으면 음식 종류로 다시 찾는다 (엽기떡볶이 → 떡볶이)
+  let fallback: string | null = null
+  if (results.every((r) => !r.page?.items.length)) {
+    fallback = fallbackOf(q)
+    if (fallback) {
+      variants.push({ term: fallback })
+      results = await searchAll(serviceKey, [fallback])
+    }
   }
 
   const seen = new Set<string>()
@@ -389,7 +352,7 @@ export async function GET(request: Request): Promise<Response> {
 
   // 일부 출처가 실패했으면 캐시를 짧게 (키 활성화 직후 등)
   const partial = results.some((r) => !r.page)
-  return json({ items }, 200, {
+  return json({ items, fallback }, 200, {
     'cache-control': partial ? 'public, s-maxage=300' : 'public, s-maxage=86400, stale-while-revalidate=604800',
   })
 }
