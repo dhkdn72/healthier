@@ -7,6 +7,7 @@ import { formatNumber, mealTotals } from '../../lib/calc'
 import { uid } from '../../lib/id'
 import type { FoodItem, MealType, NewPostInput } from '../../types'
 import Chips from '../Chips'
+import FoodSearch from './FoodSearch'
 import MacroBar from '../post/MacroBar'
 import { emptyMeta, parseTags } from './meta'
 import type { PostMeta } from './meta'
@@ -105,6 +106,13 @@ export default function MealForm({ onSubmit, busy = false }: Props) {
       <section>
         <span className={labelCls}>끼니</span>
         <Chips options={MEAL_OPTIONS} value={mealType} onChange={setMealType} className="mt-1.5" />
+      </section>
+
+      <section>
+        <span className={labelCls}>음식 검색</span>
+        <div className="mt-1.5">
+          <FoodSearch onAdd={addPreset} />
+        </div>
       </section>
 
       <section>

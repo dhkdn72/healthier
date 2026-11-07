@@ -40,11 +40,24 @@ npm run dev
    `.env.local`에 2번의 값을 채우고 `npm run dev`를 다시 실행합니다. (`.env.local`은 Git에 올라가지 않습니다)
 7. 나중에 Vercel 등에 배포하면 *Authentication → 설정 → 승인된 도메인*에 배포 주소를 추가합니다. (`localhost`는 기본 허용)
 
+## 음식 검색 (식약처 식품영양성분DB)
+
+식단 기록에서 음식 이름을 검색하고 먹은 양(g·ml 또는 1회 제공량 배수)을 입력하면 칼로리·탄단지를 자동으로 환산합니다.
+
+1. [공공데이터포털](https://www.data.go.kr)에서 **식품의약품안전처_식품영양성분DB정보** 활용신청 (개발계정은 자동승인)
+2. 마이페이지에서 **일반 인증키(Decoding)** 복사
+3. `.env.local`과 Vercel 환경변수에 `DATA_GO_KR_SERVICE_KEY=인증키` 추가 → 개발 서버 재시작 / Vercel 재배포
+4. 확인: `/api/foods?q=닭가슴살` (원본 응답 확인은 `&raw=1`)
+
+- 호출 흐름: 브라우저 → `/api/foods` (Vercel 함수, 키 보관) → 공공데이터포털. 같은 검색어는 CDN에 하루 캐시됩니다.
+- 로컬 개발에서는 `vite.config.ts`의 미들웨어가 같은 `api/foods.ts`를 실행합니다.
+- 키가 없으면 검색 칸에 안내만 표시되고, 빠른 추가·직접 입력은 그대로 쓸 수 있습니다.
+
 ## 배포 (Vercel)
 
 1. [vercel.com](https://vercel.com) → GitHub로 로그인 → **Add New → Project** → `healthier` 레포 **Import**
 2. Framework Preset은 **Vite** (자동 인식), 빌드 설정은 기본값 그대로
-3. **Environment Variables**에 `.env.local`의 `VITE_` 값 7개를 그대로 추가 → **Deploy**
+3. **Environment Variables**에 `.env.local`의 값(`VITE_FIREBASE_*`, `DATA_GO_KR_SERVICE_KEY`)을 추가 → **Deploy**
 4. Firebase 콘솔 → Authentication → 설정 → **승인된 도메인**에 `xxx.vercel.app` 주소 추가
 5. 이후에는 `main` 브랜치에 push할 때마다 자동으로 다시 배포됩니다.
 
@@ -133,6 +146,7 @@ src/
 firestore.rules          # Firestore 보안 규칙 (콘솔에 붙여넣기 또는 firebase deploy)
 firebase.json            # Firebase CLI · 에뮬레이터 설정
 vercel.json              # Vercel 배포 설정 (SPA 경로)
+api/foods.ts             # 음식 검색 API (식약처 영양DB 프록시, Vercel 함수)
 .env.example             # Firebase 설정 템플릿
 ```
 
