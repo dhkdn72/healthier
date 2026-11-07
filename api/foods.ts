@@ -234,22 +234,45 @@ async function fetchPage(serviceKey: string, q: string, pageNo: number): Promise
   throw new Error(errors.join(' | '))
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** 공공데이터포털은 동시에 많이 요청하면 일부를 거부한다 → 실패 시 잠깐 쉬고 재시도 */
+async function fetchPageWithRetry(serviceKey: string, q: string, pageNo: number, tries = 3) {
+  let lastErr: unknown
+  for (let i = 0; i < tries; i++) {
+    try {
+      return await fetchPage(serviceKey, q, pageNo)
+    } catch (err) {
+      lastErr = err
+      await sleep(300 * (i + 1))
+    }
+  }
+  throw lastErr
+}
+
 /**
  * 결과는 식품코드 순(음식 D → 가공식품 P → 원재료성 R)으로 오기 때문에
- * 원재료성은 항상 맨 뒤에 있다 → 앞 2페이지 + 마지막 2페이지를 받는다 (최대 4회 호출).
+ * 원재료성은 항상 맨 뒤에 있다 → 1·2페이지 + 마지막 2페이지를 받는다.
+ * 동시 요청을 줄이려고 페이지는 순서대로 받는다.
  */
-async function fetchAll(serviceKey: string, q: string): Promise<{ totalCount: number; items: Raw[] }> {
-  const first = await fetchPage(serviceKey, q, 1)
+async function fetchAll(
+  serviceKey: string,
+  q: string,
+): Promise<{ totalCount: number; items: Raw[]; errors: string[] }> {
+  const first = await fetchPageWithRetry(serviceKey, q, 1)
   const lastPage = Math.max(1, Math.ceil(first.page.totalCount / ROWS_PER_PAGE))
-  const pages = [...new Set([2, lastPage - 1, lastPage])].filter((p) => p > 1 && p <= lastPage)
-  const rest = await Promise.all(
-    pages.map((p) =>
-      fetchPage(serviceKey, q, p)
-        .then((r) => r.page.items)
-        .catch(() => [] as Raw[]),
-    ),
-  )
-  return { totalCount: first.page.totalCount, items: [...first.page.items, ...rest.flat()] }
+  // 원재료(마지막 페이지)를 먼저 받는다 — 시간이 모자라도 가장 중요한 부분부터
+  const pages = [...new Set([lastPage, lastPage - 1, 2])].filter((p) => p > 1 && p <= lastPage)
+  const items = [...first.page.items]
+  const errors: string[] = []
+  for (const p of pages) {
+    try {
+      items.push(...(await fetchPageWithRetry(serviceKey, q, p)).page.items)
+    } catch (err) {
+      errors.push(`page ${p}: ${(err as Error).message}`)
+    }
+  }
+  return { totalCount: first.page.totalCount, items, errors }
 }
 
 function getServiceKey(): string {
@@ -267,10 +290,12 @@ export async function GET(request: Request): Promise<Response> {
   const probe = url.searchParams.get('probe')
   if (probe) {
     const terms = probe.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 10)
-    const results = await Promise.all(
-      terms.map(async (term) => {
+    const results = []
+    for (const term of terms) {
+      results.push(
+        await (async () => {
         try {
-          const { totalCount, items } = await fetchAll(serviceKey, term)
+          const { totalCount, items, errors } = await fetchAll(serviceKey, term)
           const groups: Record<string, number> = {}
           const named: Record<string, string[]> = { R: [], D: [], P: [] }
           for (const raw of items) {
@@ -279,12 +304,13 @@ export async function GET(request: Request): Promise<Response> {
             const list = named[g] ?? (named[g] = [])
             if (list.length < (g === 'P' ? 8 : g === 'D' ? 15 : 60)) list.push(str(raw[FIELD.name]))
           }
-          return { term, totalCount, scanned: items.length, variants: variantsOf(term), groups, names: named }
+          return { term, totalCount, scanned: items.length, variants: variantsOf(term), groups, names: named, errors }
         } catch (err) {
           return { term, error: (err as Error).message }
         }
-      }),
-    )
+        })(),
+      )
+    }
     return json({ probe: results })
   }
 
@@ -303,14 +329,10 @@ export async function GET(request: Request): Promise<Response> {
 
   try {
     const variants = variantsOf(q)
-    const fetched = await Promise.all(
-      [q, ...variants.map((v) => v.term)].map((term, i) =>
-        fetchAll(serviceKey, term).catch((err) => {
-          if (i === 0) throw err // 원래 검색어가 실패하면 전체 실패
-          return { totalCount: 0, items: [] as Raw[] }
-        }),
-      ),
-    )
+    const fetched = [await fetchAll(serviceKey, q)] // 원래 검색어가 실패하면 전체 실패
+    for (const v of variants) {
+      fetched.push(await fetchAll(serviceKey, v.term).catch(() => ({ totalCount: 0, items: [] as Raw[], errors: [] })))
+    }
     const seen = new Set<string>()
     const items = fetched
       .flatMap((f) => f.items)
