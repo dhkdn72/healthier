@@ -6,15 +6,55 @@ import { useUsersById } from '../../lib/hooks'
 import { alertError } from '../../lib/errors'
 import { actions, useCurrentUser } from '../../lib/store'
 import { timeAgo } from '../../lib/time'
-import type { Post } from '../../types'
+import type { Comment, Post } from '../../types'
 import Avatar from '../Avatar'
+
+/** 내 댓글 수정 입력창 */
+function CommentEditor({ postId, comment, onDone }: { postId: string; comment: Comment; onDone: () => void }) {
+  const [text, setText] = useState(comment.text)
+  const [busy, setBusy] = useState(false)
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    if (text.trim() === comment.text) return onDone()
+    setBusy(true)
+    try {
+      await actions.editComment(postId, comment.id, text)
+      onDone()
+    } catch (err) {
+      alertError(err)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="mt-1 space-y-1.5">
+      <input
+        autoFocus
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        maxLength={300}
+        aria-label="댓글 수정"
+        className="w-full rounded-lg border border-line bg-white px-2.5 py-1.5 text-sm outline-none focus:border-ink"
+      />
+      <div className="flex gap-2 text-xs font-semibold">
+        <button type="button" onClick={onDone} className="text-muted">
+          취소
+        </button>
+        <button disabled={!text.trim() || busy} className="text-brand disabled:text-line">
+          {busy ? '저장 중…' : '저장'}
+        </button>
+      </div>
+    </form>
+  )
+}
 
 export default function CommentSection({ post }: { post: Post }) {
   const me = useCurrentUser()!
   const users = useUsersById()
   const [text, setText] = useState('')
-
   const [busy, setBusy] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -37,6 +77,8 @@ export default function CommentSection({ post }: { post: Post }) {
         {post.comments.map((c) => {
           const u = users.get(c.authorId)
           if (!u) return null
+          const mine = c.authorId === me.id
+          const editing = editingId === c.id
           return (
             <li key={c.id} className="flex gap-2.5 px-4 py-3">
               <Link to={`/u/${u.handle}`}>
@@ -47,13 +89,27 @@ export default function CommentSection({ post }: { post: Post }) {
                   <Link to={`/u/${u.handle}`} className="mr-1.5 font-bold">
                     {u.nickname}
                   </Link>
-                  <span className="text-xs text-muted">{timeAgo(c.createdAt)}</span>
+                  <span className="text-xs text-muted">
+                    {timeAgo(c.createdAt)}
+                    {c.editedAt && ' · 수정됨'}
+                  </span>
+                  {mine && !editing && (
+                    <button onClick={() => setEditingId(c.id)} className="ml-2 text-xs font-semibold text-muted hover:text-ink">
+                      수정
+                    </button>
+                  )}
                 </div>
-                <p className="break-words whitespace-pre-wrap">{c.text}</p>
+                {editing ? (
+                  <CommentEditor postId={post.id} comment={c} onDone={() => setEditingId(null)} />
+                ) : (
+                  <p className="break-words whitespace-pre-wrap">{c.text}</p>
+                )}
               </div>
-              {(c.authorId === me.id || post.authorId === me.id) && (
+              {(mine || post.authorId === me.id) && !editing && (
                 <button
-                  onClick={() => actions.deleteComment(post.id, c.id)}
+                  onClick={() => {
+                    if (window.confirm('이 댓글을 삭제할까요?')) actions.deleteComment(post.id, c.id)
+                  }}
                   aria-label="댓글 삭제"
                   className="self-start p-1 text-muted hover:text-brand"
                 >
