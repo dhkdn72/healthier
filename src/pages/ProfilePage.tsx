@@ -79,6 +79,8 @@ function ProfileView({ handle }: { handle?: string }) {
       days,
       streak: currentStreak(days),
       followers: users.filter((u) => u.following.includes(user.id)).length,
+      // 탈퇴 등으로 없어진 사용자는 빼고 센다 (목록 화면과 숫자를 맞춤)
+      followingCount: users.filter((u) => user.following.includes(u.id)).length,
     }
   }, [user, posts, users])
 
@@ -137,15 +139,21 @@ function ProfileView({ handle }: { handle?: string }) {
         <div className="flex items-center gap-5">
           <Avatar user={user} size={76} />
           <div className="grid flex-1 grid-cols-3 text-center">
-            {[
-              ['게시물', data.posts.length],
-              ['팔로워', data.followers],
-              ['팔로잉', user.following.length],
-            ].map(([label, v]) => (
-              <div key={label}>
+            <div>
+              <div className="tabular text-lg font-extrabold">{data.posts.length}</div>
+              <div className="text-xs text-muted">게시물</div>
+            </div>
+            {/* 숫자를 누르면 목록 (내 프로필이면 팔로잉 취소·팔로워 삭제 가능) */}
+            {(
+              [
+                ['followers', '팔로워', data.followers],
+                ['following', '팔로잉', data.followingCount],
+              ] as const
+            ).map(([tab, label, v]) => (
+              <Link key={tab} to={`/u/${user.handle}/follows?tab=${tab}`} className="rounded-lg active:bg-paper">
                 <div className="tabular text-lg font-extrabold">{v}</div>
                 <div className="text-xs text-muted">{label}</div>
-              </div>
+              </Link>
             ))}
           </div>
         </div>

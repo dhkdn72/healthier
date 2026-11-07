@@ -42,13 +42,26 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/handles/$(request.resource.data.handle)).data.uid == request.auth.uid;
 
       // 아이디(handle)와 가입일은 바꿀 수 없음
-      allow update: if signedIn() && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nickname', 'bio', 'goal', 'following'])
-        && isStr(request.resource.data.nickname, 1, 12)
-        && isStr(request.resource.data.bio, 0, 40)
-        && validGoal(request.resource.data.goal)
-        && request.resource.data.following is list
-        && request.resource.data.following.size() <= 5000;
+      allow update: if signedIn() && (selfEdited() || removedMeAsFollower());
+
+      function selfEdited() {
+        return request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nickname', 'bio', 'goal', 'following'])
+          && isStr(request.resource.data.nickname, 1, 12)
+          && isStr(request.resource.data.bio, 0, 40)
+          && validGoal(request.resource.data.goal)
+          && request.resource.data.following is list
+          && request.resource.data.following.size() <= 5000;
+      }
+
+      // 팔로워 삭제: 다른 사람의 following 배열에서 "나"만 뺄 수 있음 (추가·다른 필드 변경 불가)
+      function removedMeAsFollower() {
+        let before = resource.data.following.toSet();
+        let after = request.resource.data.following.toSet();
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['following'])
+          && before.difference(after).hasOnly([request.auth.uid])
+          && after.difference(before).size() == 0;
+      }
 
       allow delete: if false;
     }

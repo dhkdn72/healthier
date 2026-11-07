@@ -5,6 +5,7 @@ import { useCurrentUser, useMode, useSession } from './lib/store'
 import EditPostPage from './pages/EditPostPage'
 import ExplorePage from './pages/ExplorePage'
 import FeedPage from './pages/FeedPage'
+import FollowListPage from './pages/FollowListPage'
 import LoginPage from './pages/LoginPage'
 import NewPostPage from './pages/NewPostPage'
 import OnboardingPage from './pages/OnboardingPage'
@@ -33,6 +34,7 @@ export default function App() {
         <Route path="stats" element={<StatsPage />} />
         <Route path="me" element={<ProfilePage />} />
         <Route path="u/:handle" element={<ProfilePage />} />
+        <Route path="u/:handle/follows" element={<FollowListPage />} />
         <Route path="post/:postId" element={<PostDetailPage />} />
         <Route path="post/:postId/edit" element={<EditPostPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
